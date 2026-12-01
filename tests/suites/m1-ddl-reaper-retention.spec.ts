@@ -139,13 +139,13 @@ describe.skipIf(!runLivePg)('Live PostgreSQL 16+ Integration — Migrations, EXP
          wa_me_link, scheduled_at, notify_at, status, idempotency_key
        )
        SELECT
-         $1, $2, E'\\\\x01',
-         CASE WHEN g = 1 THEN $3 ELSE md5(g::text) || md5((g * 7)::text) END,
+         $1::uuid, $2::text, E'\\\\x01',
+         CASE WHEN g = 1 THEN $3::text ELSE md5(g::text) || md5((g * 7)::text) END,
          E'\\\\x01', E'\\\\x01', E'\\\\x01', E'\\\\x01', 'alias/schedulerbot-dek',
          repeat('a', 64), 'https://wa.me/919123456789?text=hi',
          NOW() + INTERVAL '1 hour', NOW() + INTERVAL '50 minutes',
          'PENDING'::scheduled_message_status,
-         'bench-' || $2 || '-' || g
+         'bench-' || $2::text || '-' || g
        FROM generate_series(1, 2000) AS g
        ON CONFLICT (idempotency_key) DO NOTHING`,
       [userId, senderHash, targetRecipientHash]
@@ -159,6 +159,12 @@ describe.skipIf(!runLivePg)('Live PostgreSQL 16+ Integration — Migrations, EXP
     expect(explain.usesIndexScan).toBe(true);
     expect(explain.indexNameMatched).toBe(true);
     expect(explain.executionTimeMs).toBeLessThan(1.0);
+
+    // Warm shared buffers for steady-state B-Tree lookup latency benchmark
+    await pool.query(
+      `SELECT id FROM scheduled_messages WHERE recipient_phone_hash = $1 AND status = 'PENDING'`,
+      [targetRecipientHash]
+    );
 
     // 2. Benchmark 64-hex phone HMAC B-tree lookup on idx_recipient_lookup (< 0.1 ms)
     const benchRes = await pool.query<{ 'QUERY PLAN': Array<Record<string, unknown>> }>(

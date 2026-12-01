@@ -135,7 +135,7 @@ BEGIN
   PERFORM cron.schedule(
     'retention-tier1-hourly',
     '0 * * * *',
-    $$SELECT run_tier1_crypto_shred();$$
+    $cron1$SELECT run_tier1_crypto_shred();$cron1$
   );
 
   -- Ephemeral Conversation State 15-Minute TTL Purge (every 5 minutes)
@@ -144,7 +144,7 @@ BEGIN
   PERFORM cron.schedule(
     'retention-conversation-15m',
     '*/5 * * * *',
-    $$DELETE FROM conversation_states WHERE updated_at < NOW() - INTERVAL '15 minutes' OR expires_at < NOW();$$
+    $cron2$DELETE FROM conversation_states WHERE updated_at < NOW() - INTERVAL '15 minutes' OR expires_at < NOW();$cron2$
   );
 
   -- Tier 2 Daily 90-Day Option A Partition Drop & Batched Metadata Purge
@@ -153,7 +153,7 @@ BEGIN
   PERFORM cron.schedule(
     'retention-tier2-daily',
     '0 3 * * *',
-    $$SELECT run_tier2_metadata_purge(5000);$$
+    $cron3$SELECT run_tier2_metadata_purge(5000);$cron3$
   );
 
   RAISE NOTICE 'Registered 4-Tier Data Retention pg_cron jobs (hourly Tier-1, 5m conversation TTL, daily Tier-2).';
