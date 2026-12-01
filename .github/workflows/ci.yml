@@ -34,3 +34,42 @@ jobs:
 
       - name: Run Vitest & workspace tests (including M1 IaC & FinOps suite)
         run: npm test
+
+  verify-postgres-16:
+    name: PostgreSQL 16 + pg_cron DDL, EXPLAIN ANALYZE & B-Tree Benchmark
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build all Turborepo workspaces
+        run: npm run build
+
+      - name: Start PostgreSQL 16 + pg_cron >= 1.5 container
+        run: |
+          docker compose -f docker/docker-compose.yml up -d postgres
+          for i in $(seq 1 30); do
+            if docker exec scheduler-postgres pg_isready -U scheduler -d scheduler_db; then
+              break
+            fi
+            sleep 2
+          done
+
+      - name: Verify pg_cron >= 1.5 & Bounded Lease Reaper SQL
+        run: |
+          docker exec -i scheduler-postgres psql -U scheduler -d scheduler_db < infra/verification/test-pg-cron-10s.sql
+
+      - name: Run Live PostgreSQL 16 Migration, EXPLAIN ANALYZE & <0.1ms B-Tree Suite
+        env:
+          DATABASE_URL: postgresql://scheduler:scheduler_secret@localhost:5432/scheduler_db
+          PG_INTEGRATION_TEST: "1"
+        run: npx vitest run tests/suites/m1-ddl-reaper-retention.spec.ts
