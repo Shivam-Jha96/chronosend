@@ -2,7 +2,7 @@
 
 > **Architecture**: Model C v4.4 HYBRID (Pure PostgreSQL 16+ ACID State Machine + Meta WhatsApp Cloud API `v22.0` + `wa.me` P2P Deep Links)  
 > **Monorepo**: Turborepo + npm workspaces + TypeScript `5.7.3`  
-> **Status**: `M0` Complete | `M1` (Sprint 1–2) Zero-Trust Edge, Dual-Profile IaC (`EPIC-14`) & PG 16 `pg_cron` Verification Active
+> **Status**: `M0` Complete | `M1` Complete (Zero-Trust Edge, Dual-Profile IaC, KMS Envelope Crypto, Pino Redaction & PG 16 Core DDL / `pg_cron` Reaper / 4-Tier Retention)
 
 ---
 

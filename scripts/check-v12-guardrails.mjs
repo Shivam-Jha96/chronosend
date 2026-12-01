@@ -85,8 +85,8 @@ for (const file of codeFiles) {
   if (content.includes("'\\E'\\\\x00'::bytea'::bytea")) {
     errors.push(`Invalid duplicated SQL bytea cast (Erratum A.2 #2) found in ${rel}`);
   }
-  if (rel.endsWith('.sql') && /\b(sender_name_hash|recipient_name_hash)\b/.test(content)) {
-    errors.push(`Forbidden low-entropy name hash column found in SQL file ${rel}`);
+  if (rel.endsWith('.sql') && /\b(sender_name_hash|recipient_name_hash|name_hash|name_hmac|name_digest|name_token)\b/i.test(content)) {
+    errors.push(`Forbidden low-entropy name hash/token column found in SQL file ${rel}`);
   }
 }
 
