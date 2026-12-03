@@ -192,6 +192,14 @@ export interface HttpMockKmsOptions {
   fetchImpl?: typeof fetch;
 }
 
+function stripTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url.charCodeAt(end - 1) === 47 /* '/' */) {
+    end--;
+  }
+  return url.slice(0, end);
+}
+
 /**
  * HTTP Cloud KMS Provider aligned with MockAPI_Server v4.4 Contract (Delta 6.7):
  * - POST /kms/generate-data-key  -> { key_id } => { plaintext, ciphertext_blob, key_id }
@@ -204,7 +212,7 @@ export class HttpMockKmsProvider implements KmsProvider {
   private readonly fetchFn: typeof fetch;
 
   constructor(options: HttpMockKmsOptions) {
-    this.baseUrl = options.baseUrl.replace(/\/+$/, '');
+    this.baseUrl = stripTrailingSlashes(options.baseUrl);
     this.headers = {
       'content-type': 'application/json',
       ...(options.headers ?? {})

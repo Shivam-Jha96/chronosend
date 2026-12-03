@@ -76,6 +76,14 @@ export function parseRetryAfterHeader(headerValue: string | null | undefined): n
   return undefined;
 }
 
+function stripTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url.charCodeAt(end - 1) === 47 /* '/' */) {
+    end--;
+  }
+  return url.slice(0, end);
+}
+
 export class WhatsAppCloudApiAdapter implements IChannelAdapter {
   readonly channelId = 'whatsapp-cloud-api';
   readonly displayName = 'WhatsApp (Meta Cloud API v22.0 / WABA)';
@@ -103,9 +111,8 @@ export class WhatsAppCloudApiAdapter implements IChannelAdapter {
   private fetchImpl: FetchLike;
 
   constructor(config: WhatsAppCloudApiConfig = {}) {
-    this.baseUrl = (config.baseUrl ?? process.env.META_GRAPH_API_BASE_URL ?? 'https://graph.facebook.com').replace(
-      /\/+$/,
-      ''
+    this.baseUrl = stripTrailingSlashes(
+      config.baseUrl ?? process.env.META_GRAPH_API_BASE_URL ?? 'https://graph.facebook.com'
     );
     this.apiVersion = config.apiVersion ?? process.env.META_GRAPH_API_VERSION ?? 'v22.0';
     this.phoneNumberId = config.phoneNumberId ?? process.env.WABA_PHONE_NUMBER_ID ?? '';
@@ -117,7 +124,7 @@ export class WhatsAppCloudApiAdapter implements IChannelAdapter {
     const creds = accountConfig.credentials as Record<string, string | undefined>;
     if (creds.phoneNumberId) this.phoneNumberId = creds.phoneNumberId;
     if (creds.systemUserToken) this.systemUserToken = creds.systemUserToken;
-    if (creds.baseUrl) this.baseUrl = creds.baseUrl.replace(/\/+$/, '');
+    if (creds.baseUrl) this.baseUrl = stripTrailingSlashes(creds.baseUrl);
     if (creds.apiVersion) this.apiVersion = creds.apiVersion;
   }
 
