@@ -273,12 +273,12 @@ The project follows standard Turborepo conventions for the active **Model C v4.4
 ```
 scheduler/
 ├── apps/                        # Application services
-│   ├── api-gateway/             # Fastify v5 webhook and API ingest
-│   ├── delivery-worker/         # Pure PG 16 CAS lease dispatch processor
+│   ├── api-gateway/             # Fastify v5 webhook ingress (/webhooks/whatsapp, HMAC, auth, opt-out, NLU, router, /metrics)
+│   ├── delivery-worker/         # Pure PG 16 5-stage Hybrid Lifecycle & CAS lease engine + RAM zeroization
 │   └── web-dashboard/           # [Phase 2 / M7 / EPIC-11] Quarantined dashboard shell
 │
 ├── adapters/                    # Pluggable channel transport implementations
-│   ├── whatsapp-cloud-api/      # [Phase 1 Active] Official Meta Cloud API v22.0
+│   ├── whatsapp-cloud-api/      # [Phase 1 Active] Official Meta Cloud API v22.0 HTTP adapter + 5 en_US UTILITY templates
 │   ├── discord/                 # [Phase 2 / M6 / EPIC-09] Quarantined
 │   ├── viber/                   # [Phase 2 / M6 / EPIC-09] Quarantined
 │   ├── slack/                   # [Phase 2+ Backlog] Quarantined
@@ -290,8 +290,8 @@ scheduler/
 │   ├── adapter-sdk/             # IChannelAdapter TypeScript interface & port
 │   ├── adapter-registry/        # Inversion-of-Control adapter manager
 │   ├── adapter-test-kit/        # Automated contract test suite
-│   ├── database/                # Pure PostgreSQL 16+ pg pool client & migrations
-│   ├── crypto/                  # AWS KMS envelope encryption & blind indexing
+│   ├── database/                # Pure PostgreSQL 16+ pg pool, migrations (001/002/002b), LeaseReaper & 6 ACID/CAS repositories
+│   ├── crypto/                  # AWS KMS single-use DEK envelope, AppDekKeyRing, blind indexing & zeroizeBuffer
 │   ├── temporal/                # Luxon timezone and DST calculation engine
 │   ├── logger/                  # Pino structured logger & PII redactor
 │   └── config/                  # Zod-validated v4.4 environment config
@@ -320,14 +320,15 @@ scheduler/
 │       ├── probe-latency.sh     # Anycast (<140ms) & Meta Graph peering (<15ms)
 │       └── test-pg-cron-10s.sql # PostgreSQL 16 sub-minute 10s cron & advisory lock fallback
 │
-├── tests/                       # Complete Testing & QA Suite
-│   ├── suites/                  # Vitest contract & specification suites (including m1-iac-and-finops)
+├── tests/                       # Complete Testing & QA Suite (15 suites, 100 passed)
+│   ├── suites/                  # Vitest contract & specification suites (M1 IaC/DDL, M2 Meta/Auth/Compliance, M3 Hybrid Engine, FSM, NLU, DST)
 │   ├── datasets/                # Deterministic test vectors & golden dataset
 │   ├── load-k6/                 # Grafana k6 webhook & opt-out soak scripts
 │   └── observability/           # Prometheus alert rules & promtool test fixtures
 │
 ├── docs/                        # Master Documentation Portal (this directory)
 │   ├── README.md                # Master Documentation Index & Guide
+│   ├── adr/                     # Architecture Decision Records (002-dual-profile-hosting.md)
 │   ├── contracts/               # Frozen M0-T3 ADRs (mock_reconciliation_v4_4.md)
 │   └── ...
 │

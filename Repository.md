@@ -2,7 +2,7 @@
 
 > **Repository**: `scheduler-monorepo` (Turborepo + npm workspaces + TypeScript `5.7.3` + Node.js `>= 20.0.0`, 22 LTS recommended)  
 > **Authoritative Architecture**: **Model C v4.4 HYBRID** (`SchedulerBot Implementation Plan & Milestones v2.0`, `BRD-FRD-WAPP-SCHED-V2.0`, [docs/contracts/mock_reconciliation_v4_4.md](./docs/contracts/mock_reconciliation_v4_4.md))  
-> **Current Program Phase**: `M0` Complete | `M1` IaC (`EPIC-14`, Stories `#19`–`#22`, Subtasks `#23`–`#31`) Implemented & Verified
+> **Current Program Phase**: `M0` Complete *(external Meta BM ops on `#34`)* | `M1` Complete (`EPIC-14` IaC, `EPIC-13` KMS/Pino/Retention, `EPIC-04-DDL` PG 16 Schema & `pg_cron` Reaper) | `M2` & `M3` Implemented & Verified (PR `#41`)
 
 ---
 
@@ -77,25 +77,13 @@ scheduler/
 │       ├── probe-latency.sh             # Anycast (<140ms) & Meta Graph peering (<15ms)
 │       └── test-pg-cron-10s.sql         # PostgreSQL 16 sub-minute 10s cron & advisory lock fallback
 │
-├── tests/
-│   ├── suites/                          # Executable Vitest specifications
-│   │   ├── m1-iac-and-finops.spec.ts    # M1 IaC & FinOps validation suite (22 tests)
-│   │   ├── fsm-and-cas-contracts.spec.ts
-│   │   ├── mockapi-v4-4-contract.spec.ts
-│   │   ├── nlu-calibration-and-dataset.spec.ts
-│   │   ├── security-privacy-retention.spec.ts
-│   │   └── temporal-dst-39-cases.spec.ts
-│   ├── datasets/                        # Deterministic test vectors & golden dataset
-│   ├── load-k6/                         # Grafana k6 webhook & opt-out soak scripts
-│   └── observability/                   # Prometheus alert rules & promtool test fixtures
-│
 ├── apps/
-│   ├── api-gateway/                     # @scheduler/api-gateway — Fastify v5 ingress (/health, /api/webhooks/:channelId, /api/schedules)
-│   ├── delivery-worker/                 # @scheduler/delivery-worker — CAS lease dispatch processor & Phase 1 adapter registry
+│   ├── api-gateway/                     # @scheduler/api-gateway — Fastify v5 webhook ingress (/webhooks/whatsapp, raw-body HMAC, auth, opt-out, anti-abuse, NLU, router, /metrics)
+│   ├── delivery-worker/                 # @scheduler/delivery-worker — 5-stage Hybrid Lifecycle & CAS lease engine + RAM zeroization + LeaseReaperFallbackLoop
 │   └── web-dashboard/                   # @scheduler/web-dashboard — [Phase 2 / M7 / EPIC-11] Quarantined dashboard shell
 │
 ├── adapters/
-│   ├── whatsapp-cloud-api/              # [Phase 1 Active] Official Meta Cloud API v22.0 adapter
+│   ├── whatsapp-cloud-api/              # [Phase 1 Active] Official Meta Cloud API v22.0 HTTP adapter + 5 reconciled en_US UTILITY templates
 │   ├── discord/                         # [Phase 2 / M6 / EPIC-09] Quarantined
 │   ├── viber/                           # [Phase 2 / M6 / EPIC-09] Quarantined
 │   ├── slack/                           # [Phase 2+ Backlog] Quarantined
@@ -107,10 +95,10 @@ scheduler/
 │   ├── adapter-sdk/                     # @scheduler/adapter-sdk — IChannelAdapter port & ChannelCapabilities
 │   ├── adapter-registry/                # @scheduler/adapter-registry — Singleton IoC AdapterRegistry
 │   ├── adapter-test-kit/                # @scheduler/adapter-test-kit — Reusable adapter contract test suite
-│   ├── database/                        # @scheduler/database — PostgreSQL 16+ pg Pool wrapper (DatabaseService)
-│   ├── crypto/                          # @scheduler/crypto — AES-256-GCM EnvelopeEncryption & SHA-256 idempotency keygen
+│   ├── database/                        # @scheduler/database — PostgreSQL 16+ pg Pool, migrations (001/002/002b), LeaseReaper & 6 ACID/CAS repositories
+│   ├── crypto/                          # @scheduler/crypto — KMS single-use DEK envelope, AppDekKeyRing, 64-hex blind index & zeroizeBuffer
 │   ├── temporal/                        # @scheduler/temporal — TemporalEngine (IANA timezone & Phase-2 recurrence math)
-│   ├── logger/                          # @scheduler/logger — Structured JSON Logger with PII key redaction
+│   ├── logger/                          # @scheduler/logger — Pino structured JSON Logger with nested wildcard PII redaction
 │   └── config/                          # @scheduler/config — Zod-validated AppConfig (envSchema, loadConfig)
 │
 ├── tools/
@@ -131,11 +119,12 @@ scheduler/
 │   ├── m0-hygiene.test.ts               # M0 baseline guardrail unit tests
 │   ├── docs/                            # TESTING_STRATEGY.md, FINAL_TEST_DESIGN.md
 │   ├── datasets/                        # Canonical v4.4 JSON fixtures (MockAPI, NLU golden, 39 DST, FSM/chaos, security)
-│   ├── suites/                          # Vitest specs (FSM/CAS, MockAPI v4.4, NLU, security/retention, 39 DST cases)
+│   ├── suites/                          # Vitest specs (M1 IaC/FinOps, M1 DDL/Reaper, M2 Meta/Auth/Compliance, M3 Hybrid Engine, FSM/CAS, MockAPI v4.4, NLU, security/retention, 39 DST cases)
 │   ├── load-k6/                         # k6 soak & receipt-storm scripts
 │   └── observability/                   # Prometheus alert rules (scheduler_alerts.yml) & promtool test fixtures
 │
 └── docs/
+    ├── adr/002-dual-profile-hosting.md        # Ratified ADR-002: Dual-Profile Zero-Trust Hosting (M0-T6 / #34)
     ├── contracts/mock_reconciliation_v4_4.md  # Frozen M0-T3 ADR (7 Errata + 8 MockAPI deltas)
     ├── README.md                              # Historical & Master Documentation Portal (note pre-v4.4 warning)
     ├── diagrams/ & diagram_cache/             # Architecture PNG diagrams
@@ -205,7 +194,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push/PR to `master` us
 5. `npm test`
 
 ### What `scripts/check-v12-guardrails.mjs` Enforces
-Do **not** reintroduce any of the following—CI will fail immediately (`21 package.json, 50 code/SQL, & 25 infra files scanned`):
+Do **not** reintroduce any of the following—CI will fail immediately (`21 package.json, 83 code/SQL, & 25 infra files scanned`):
 - **Banned npm dependencies**: `@whiskeysockets/baileys`, `bullmq`, `pg-boss`, `redlock`, `@aws-sdk/client-s3`, `@prisma/client`, `prisma`.
 - **Banned retired directories**: `adapters/whatsapp-baileys`, `apps/scheduler-feeder`, `packages/queue`, `packages/database/prisma`.
 - **Banned clean scripts**: POSIX-only `rm -rf` in `package.json` `clean` scripts (use Node `fs.rmSync` for Windows/cross-platform compatibility).
@@ -257,10 +246,10 @@ Every channel adapter implements:
 
 ## 8. Program Milestones (`M0`–`M7`)
 
-- **`M0` (S0, W1–W2) — Phase 1 Prep**: V1.2 purge, MockAPI reconciliation ADR, CI/CD guardrails, docs sync, Meta BM kickoff.
-- **`M1` (S1–S2, W3–W6) — Phase 1 MVP**: `EPIC-14` Zero-Trust Edge, `EPIC-13` KMS/Crypto/Pino/4-Tier Retention, `EPIC-04-DDL` PG 16+ schema + 10-state FSM + `pg_cron`.
-- **`M2` (S3–S4, W7–W10) — Phase 1 MVP**: `EPIC-01` Identity Bootstrap, `EPIC-07` Meta Cloud API `v22.0` + 5 Utility Templates + Circuit Breaker, `EPIC-15` Consent Gate, `<5s` Opt-Out & Quotas.
-- **`M3` (S5–S6, W11–W14) — Phase 1 MVP**: `EPIC-02` NLU + Plain-Text Gate, `EPIC-03` Phase-1 Keywords/Buttons, `EPIC-04` 5-Stage Hybrid CAS Engine.
+- **`M0` (S0, W1–W2) — Phase 1 Prep (`Complete`, external Meta BM ops on `#34`)**: V1.2 purge, MockAPI reconciliation ADR, CI/CD guardrails, docs sync, ADR-002 ratified.
+- **`M1` (S1–S2, W3–W6) — Phase 1 MVP (`Complete`)**: `EPIC-14` Zero-Trust Edge, `EPIC-13` KMS/Crypto/Pino/4-Tier Retention, `EPIC-04-DDL` PG 16+ schema + 10-state FSM + `pg_cron`.
+- **`M2` (S3–S4, W7–W10) — Phase 1 MVP (`Implemented — PR #41`)**: `EPIC-01` Identity Bootstrap, `EPIC-07` Meta Cloud API `v22.0` + 5 Utility Templates + Circuit Breaker, `EPIC-15` Consent Gate, `<5s` Opt-Out & Quotas.
+- **`M3` (S5–S6, W11–W14) — Phase 1 MVP (`Implemented — PR #41`)**: `EPIC-02` NLU + Plain-Text Gate, `EPIC-03` Phase-1 Keywords/Buttons, `EPIC-04` 5-Stage Hybrid CAS Engine.
 - **`M4` (S7–S8, W15–W18) — Phase 1 GA**: `EPIC-06` Zero-Double-Send SLOs, 13 Metrics, 4 Alerts, 5 Runbooks, `k6`/Chaos, 5% Canary -> GA.
 - **`M5`–`M7` (S10–S16, W21–W34) — Phase 2**: Wall-Clock Recurrence (`EPIC-05`), Slash Grammar, Hexagonal SDK (`EPIC-08`), Viber/Discord/Signal/LINE/iMessage (`EPIC-09`, `EPIC-10`), Next.js Web Dashboard & Stripe SaaS (`EPIC-11`).
 - **Retired**: `EPIC-12` (Multi-Modal Media / Cloudflare R2) is permanently `NOT_PLANNED`.

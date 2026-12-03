@@ -2,7 +2,7 @@
 
 > **Architecture**: Model C v4.4 HYBRID (Pure PostgreSQL 16+ ACID State Machine + Meta WhatsApp Cloud API `v22.0` + `wa.me` P2P Deep Links)  
 > **Monorepo**: Turborepo + npm workspaces + TypeScript `5.7.3`  
-> **Status**: `M0` Complete | `M1` Complete (Zero-Trust Edge, Dual-Profile IaC, KMS Envelope Crypto, Pino Redaction & PG 16 Core DDL / `pg_cron` Reaper / 4-Tier Retention)
+> **Status**: `M0` Complete *(except external Meta BM ops on `#34`)* | `M1` Complete | `M2` & `M3` Implemented & Verified (PR `#41` — Meta Cloud API `v22.0`, 5 Utility Templates, Step 0 Auth, `< 5s` Two-Tier Opt-Out, Anti-Abuse Quotas, Scoped Circuit Breaker, NLU Schedule Creation, Phase-1 In-Chat Router & 5-Stage Hybrid CAS Engine)
 
 ---
 
@@ -32,7 +32,10 @@ scheduler/
 ├── tests/
 │   ├── m0-hygiene.test.ts             # Vitest baseline verification suite
 │   ├── suites/
-│   │   ├── m1-iac-and-finops.spec.ts  # M1 IaC, Lean VPS, AWS Terraform, FinOps & verification suite
+│   │   ├── m1-iac-and-finops.spec.ts  # M1 IaC, Lean VPS, AWS Terraform, FinOps & verification suite (22 tests)
+│   │   ├── m1-ddl-reaper-retention.spec.ts # M1 PG 16 DDL, 10s bounded pg_cron reaper & 4-tier retention
+│   │   ├── m2-meta-auth-compliance.spec.ts # M2 webhook HMAC/replay, Step 0 auth, opt-out, quotas & breaker (11 tests)
+│   │   ├── m3-nlu-routing-hybrid-engine.spec.ts # M3 5-stage hybrid lifecycle, N=10 CAS race & RAM zeroization (4 tests)
 │   │   ├── fsm-and-cas-contracts.spec.ts
 │   │   ├── mockapi-v4-4-contract.spec.ts
 │   │   ├── nlu-calibration-and-dataset.spec.ts
@@ -68,12 +71,12 @@ scheduler/
 │       └── test-pg-cron-10s.sql       # PostgreSQL 16 sub-minute 10s cron & advisory lock fallback
 │
 ├── apps/
-│   ├── api-gateway/                   # Fastify v5 webhook ingress & REST API
-│   ├── delivery-worker/               # PostgreSQL CAS lease dispatch worker pool
+│   ├── api-gateway/                   # Fastify v5 webhook ingress (/webhooks/whatsapp, raw-body HMAC, auth, opt-out, NLU, router, /metrics)
+│   ├── delivery-worker/               # 5-stage Hybrid Lifecycle & PostgreSQL CAS lease dispatch engine + RAM zeroization
 │   └── web-dashboard/                 # [Phase 2 / M7 / EPIC-11] Quarantined dashboard shell
 │
 ├── adapters/
-│   ├── whatsapp-cloud-api/            # [Phase 1] Official Meta Cloud API v22.0 adapter
+│   ├── whatsapp-cloud-api/            # [Phase 1] Official Meta Cloud API v22.0 HTTP adapter + 5 reconciled en_US UTILITY templates
 │   ├── viber/                         # [Phase 2 / M6 / EPIC-09] Quarantined
 │   ├── discord/                       # [Phase 2 / M6 / EPIC-09] Quarantined
 │   ├── slack/                         # [Phase 2+ Backlog] Quarantined
@@ -85,8 +88,8 @@ scheduler/
 │   ├── adapter-sdk/                   # IChannelAdapter port & capabilities
 │   ├── adapter-registry/              # Dynamic IoC adapter registry
 │   ├── adapter-test-kit/              # Adapter contract test suite
-│   ├── database/                      # PostgreSQL 16+ pg pool client & migrations
-│   ├── crypto/                        # Cloud KMS envelope encryption & blind indexing
+│   ├── database/                      # PostgreSQL 16+ pg pool, migrations, lease reaper & 6 ACID/CAS repositories
+│   ├── crypto/                        # Cloud KMS envelope encryption, AppDekKeyRing, blind indexing & zeroizeBuffer
 │   ├── temporal/                      # Timezone inference & Phase-2 recurrence math
 │   ├── logger/                        # Pino structured logger & PII redactor
 │   └── config/                        # Zod-validated v4.4 environment config
@@ -101,6 +104,8 @@ scheduler/
 │   └── docker-compose.yml             # Local PG 16 (+ optional --profile mock MockAPI_Server)
 │
 └── docs/
+    ├── adr/
+    │   └── 002-dual-profile-hosting.md # Ratified ADR-002: Dual-Profile Zero-Trust Hosting
     ├── contracts/
     │   └── mock_reconciliation_v4_4.md # Frozen M0-T3 ADR (7 Errata + 8 MockAPI deltas)
     └── README.md                      # Historical & Master Documentation Portal
@@ -154,8 +159,11 @@ docker compose -f docker/docker-compose.yml --profile mock up -d
 ---
 
 ## Reference Documentation
-- [PROJECT.md](./PROJECT.md) — Program Milestones (`M0`–`M7`) and Epic-to-Issue mapping (`#1`–`#31`)
+- [PROJECT.md](./PROJECT.md) — Program Milestones (`M0`–`M7`) and Epic-to-Issue mapping (`#1`–`#41`)
+- [Repository.md](./Repository.md) — Detailed Repository Architecture, Invariants & Verification Reference
+- [docs/adr/002-dual-profile-hosting.md](./docs/adr/002-dual-profile-hosting.md) — Ratified ADR-002: Dual-Profile Zero-Trust Hosting
 - [infra/README.md](./infra/README.md) — Milestone M1 IaC, Dual Hosting Profiles & Verification Guide
 - [infra/finops/cost_model_v4_4.md](./infra/finops/cost_model_v4_4.md) — Dual-Hosting Unit-Economics & FinOps Ledger
 - [docs/contracts/mock_reconciliation_v4_4.md](./docs/contracts/mock_reconciliation_v4_4.md) — Frozen M0-T3 Errata & MockAPI Reconciliation ADR
+- [tests/README.md](./tests/README.md) — Testing Strategy, Datasets & Verification Suites (100+ Vitest assertions)
 - [docs/README.md](./docs/README.md) — Historical Documentation Portal
