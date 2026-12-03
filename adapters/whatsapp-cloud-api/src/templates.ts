@@ -30,6 +30,17 @@ export interface InteractiveReplyButton {
   };
 }
 
+export interface InteractiveListRow {
+  id: string;
+  title: string;
+  description?: string;
+}
+
+export interface InteractiveListSection {
+  title: string;
+  rows: InteractiveListRow[];
+}
+
 /**
  * Formats an E.164 phone number into a masked display string, e.g. `+919876512345` -> `+91-98XXX-12345`.
  */
@@ -321,6 +332,33 @@ export function buildCollisionDisambiguationButtons(params: {
         id: params.bothId,
         title: '3️⃣ Both'
       }
+    }
+  ];
+}
+
+/**
+ * Interactive session list sections for stateless Tier-1 disambiguation
+ * (`UNSUB_PAIR:<senderPhoneHash>` rows + `UNSUB_ALL`).
+ */
+export function buildTier1UnsubscribeListSections(
+  candidates: Array<{ senderPhoneHash: string; senderName: string; maskedPhone: string }>
+): InteractiveListSection[] {
+  const rows: InteractiveListRow[] = candidates.slice(0, 9).map((c) => ({
+    id: `UNSUB_PAIR:${c.senderPhoneHash}`,
+    title: c.senderName.slice(0, 24),
+    description: c.maskedPhone.slice(0, 72)
+  }));
+
+  rows.push({
+    id: 'UNSUB_ALL',
+    title: 'Unsubscribe All',
+    description: 'Stop scheduled messages from all senders globally'
+  });
+
+  return [
+    {
+      title: 'Select sender to block',
+      rows
     }
   ];
 }

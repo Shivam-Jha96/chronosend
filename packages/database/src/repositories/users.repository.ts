@@ -21,6 +21,8 @@ export interface UpsertUserInput {
   senderPhoneEncrypted: Buffer;
   senderNameEncrypted: Buffer;
   timezone?: string;
+  /** When true, existing users keep their stored display name on conflict (e.g. custom NAME or prior WhatsApp profile name). */
+  preserveExistingName?: boolean;
 }
 
 const E164_TIMEZONE_PREFIXES: Array<[string, string]> = [
@@ -49,6 +51,7 @@ export async function upsertUserFromWebhook(
   input: UpsertUserInput
 ): Promise<UserRow> {
   const timezone = input.timezone ?? 'Asia/Kolkata';
+  const preserveExistingName = input.preserveExistingName ?? false;
   const result = await pool.query<UserRow>(
     `INSERT INTO users (
        sender_phone_hash,
@@ -59,7 +62,10 @@ export async function upsertUserFromWebhook(
      VALUES ($1, $2, $3, $4)
      ON CONFLICT (sender_phone_hash) DO UPDATE SET
        sender_phone_encrypted = EXCLUDED.sender_phone_encrypted,
-       sender_name_encrypted = EXCLUDED.sender_name_encrypted,
+       sender_name_encrypted = CASE
+         WHEN $5::boolean THEN users.sender_name_encrypted
+         ELSE EXCLUDED.sender_name_encrypted
+       END,
        updated_at = NOW()
      RETURNING *`,
     [
@@ -67,6 +73,7 @@ export async function upsertUserFromWebhook(
       input.senderPhoneEncrypted,
       input.senderNameEncrypted,
       timezone,
+      preserveExistingName,
     ]
   );
   return result.rows[0];

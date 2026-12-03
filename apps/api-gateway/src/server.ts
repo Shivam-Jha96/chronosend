@@ -1,6 +1,6 @@
 import Fastify from 'fastify';
 import rawBodyPlugin from 'fastify-raw-body';
-import { Counter, Registry, collectDefaultMetrics } from 'prom-client';
+import { Counter, Gauge, Registry, collectDefaultMetrics } from 'prom-client';
 import { loadConfig } from '@scheduler/config';
 import { Logger } from '@scheduler/logger';
 import { adapterRegistry } from '@scheduler/adapter-registry';
@@ -14,6 +14,19 @@ const logger = new Logger('APIGateway');
 export interface CreateServerDeps {
   whatsapp?: Omit<WhatsAppRoutesConfig, 'onAsyncError'>;
   metricsRegistry?: Registry;
+}
+
+function qualityRatingToNumeric(rating: string): number {
+  switch (rating.toUpperCase()) {
+    case 'GREEN':
+      return 2;
+    case 'YELLOW':
+      return 1;
+    case 'RED':
+      return 0;
+    default:
+      return -1;
+  }
 }
 
 export async function createServer(deps?: CreateServerDeps) {
@@ -38,6 +51,20 @@ export async function createServer(deps?: CreateServerDeps) {
     labelNames: ['tier'] as const,
     registers: [registry],
   });
+
+  const metaErrorsCounter = new Counter({
+    name: 'scheduler_meta_errors_total',
+    help: 'Total Meta Cloud API delivery status error codes observed on webhooks',
+    labelNames: ['code'] as const,
+    registers: [registry],
+  });
+
+  const wabaQualityGauge = new Gauge({
+    name: 'scheduler_waba_quality_state',
+    help: 'Current WABA phone number quality state (2=GREEN, 1=YELLOW, 0=RED, -1=UNKNOWN)',
+    registers: [registry],
+  });
+  wabaQualityGauge.set(2);
 
   // Health check endpoint
   fastify.get('/health', async () => {
@@ -64,6 +91,14 @@ export async function createServer(deps?: CreateServerDeps) {
           optOutCounter.inc({ tier });
           deps.whatsapp?.routerDeps.onOptOutMetric?.(tier);
         },
+      },
+      onMetaErrorMetric: (code) => {
+        metaErrorsCounter.inc({ code });
+        deps.whatsapp?.onMetaErrorMetric?.(code);
+      },
+      onQualityRatingChange: (rating) => {
+        wabaQualityGauge.set(qualityRatingToNumeric(rating));
+        deps.whatsapp?.onQualityRatingChange?.(rating);
       },
       onAsyncError: (err) => {
         logger.error('Async webhook processing error', err);
@@ -101,14 +136,21 @@ export async function createServer(deps?: CreateServerDeps) {
     return { status: 'success', result };
   });
 
-  // Schedule creation REST endpoint
-  fastify.post('/api/schedules', async () => {
-    return {
-      status: 'accepted',
-      scheduleId: `sched-${Date.now()}`,
-      message: 'Message scheduled successfully',
-    };
+  // Phase 1 Model C v4.4 HYBRID ingests schedules exclusively via verified Meta WhatsApp webhooks
+  fastify.post('/api/schedules', async (_request, reply) => {
+    return reply.status(501).send({
+      error: 'NOT_IMPLEMENTED',
+      message:
+        'Direct REST schedule creation is disabled in Phase 1. Send signed Meta Cloud API webhooks to POST /webhooks/whatsapp.',
+    });
   });
 
-  return { fastify, config, optOutCounter, registry };
+  return {
+    fastify,
+    config,
+    optOutCounter,
+    metaErrorsCounter,
+    wabaQualityGauge,
+    registry,
+  };
 }

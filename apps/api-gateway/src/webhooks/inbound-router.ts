@@ -1,5 +1,6 @@
 import {
   canonicalizeE164,
+  computeContentSha256,
   computePhoneBlindIndex,
   type AppDekKeyRing,
   type KmsEnvelopeService,
@@ -7,19 +8,28 @@ import {
 import {
   cancelSchedule,
   clearConversationState,
+  confirmLatestPersonalSend,
   confirmPersonalSend,
   disableAutoFallback,
+  findScheduleByIdForUser,
   getActiveConversationState,
   inferTimezoneFromE164,
+  triggerImmediateBotRelay,
+  updateScheduleMessageContent,
   updateUserDisplayName,
+  upsertConversationState,
   upsertInboundOptIn,
   upsertUserFromWebhook,
 } from '@scheduler/database';
-import type { WhatsAppCloudApiAdapter } from '@scheduler/adapter-whatsapp-cloud-api';
+import {
+  buildWaMeLink,
+  type WhatsAppCloudApiAdapter,
+} from '@scheduler/adapter-whatsapp-cloud-api';
 import { validatePlainTextAndMedia } from '../services/anti-abuse.service.js';
 import {
   handleTier1DisambiguationReply,
   handleTier1PerSenderOptOut,
+  handleTier1StatelessListReply,
   handleTier2GlobalOptOut,
   isExcludedConversationalWord,
   type DbPool,
@@ -30,15 +40,30 @@ import {
 } from '../services/schedule-creation.service.js';
 import type { FetchLike } from '../services/nlu-client.service.js';
 
+export interface InboundContactCard {
+  name?: {
+    formatted_name?: string;
+    first_name?: string;
+  };
+  phones?: Array<{
+    phone?: string;
+    wa_id?: string;
+  }>;
+}
+
 export interface InboundMessage {
   id: string;
   from: string;
   type: string;
   timestamp: string;
+  profileName?: string;
   text?: { body: string };
+  button?: { payload?: string; text?: string };
+  contacts?: InboundContactCard[];
   interactive?: {
     type: string;
     button_reply?: { id: string; title: string };
+    list_reply?: { id: string; title: string };
   };
 }
 
@@ -54,6 +79,25 @@ export interface InboundRouterDeps {
   onOptOutMetric?: (tier: 'GLOBAL' | 'PER_SENDER') => void;
 }
 
+function extractPhoneFromContactCards(contacts?: InboundContactCard[]): {
+  rawPhone?: string;
+  formattedName?: string;
+} {
+  const first = contacts?.[0];
+  if (!first) return {};
+  const firstPhone = first.phones?.[0];
+  const rawCandidate = firstPhone?.wa_id || firstPhone?.phone;
+  const formattedName = first.name?.formatted_name || first.name?.first_name;
+  return {
+    rawPhone: rawCandidate
+      ? rawCandidate.startsWith('+')
+        ? rawCandidate
+        : `+${rawCandidate.replace(/[^\d]/g, '')}`
+      : undefined,
+    formattedName,
+  };
+}
+
 export async function routeInboundWhatsAppMessage(
   deps: InboundRouterDeps,
   msg: InboundMessage,
@@ -64,20 +108,47 @@ export async function routeInboundWhatsAppMessage(
   const phoneBlindIdx = computePhoneBlindIndex(senderE164, pepper);
   const timezone = inferTimezoneFromE164(senderE164);
 
-  // Step 0: Bootstrap / upsert user
+  // Step 0: Bootstrap / upsert user using real WhatsApp profile name when available
+  const resolvedProfileName = msg.profileName?.trim();
   const user = await upsertUserFromWebhook(deps.pool, {
     senderPhoneHash: phoneBlindIdx,
     senderPhoneEncrypted: deps.appDek.encryptProfileField(senderE164),
-    senderNameEncrypted: deps.appDek.encryptProfileField('User'),
+    senderNameEncrypted: deps.appDek.encryptProfileField(
+      resolvedProfileName || 'User',
+    ),
     timezone,
+    preserveExistingName: !resolvedProfileName,
   });
 
-  // 1. Interactive button callbacks
-  if (msg.type === 'interactive' && msg.interactive?.button_reply) {
-    const buttonId = msg.interactive.button_reply.id;
-    const buttonTitle = msg.interactive.button_reply.title;
+  // 1a. Stateless interactive list callbacks (UNSUB_PAIR:<hash>, UNSUB_ALL)
+  if (msg.type === 'interactive' && msg.interactive?.list_reply) {
+    const listReplyId = msg.interactive.list_reply.id;
+    const res = await handleTier1StatelessListReply(deps, {
+      recipientE164: senderE164,
+      listReplyId,
+      metaMessageId: msg.id,
+    });
+    if (res.handled) {
+      return;
+    }
+  }
 
-    if (buttonId === '🛑 STOP / Opt-Out' || buttonTitle === '🛑 STOP / Opt-Out') {
+  // 1b. Interactive button & template quick-reply callbacks
+  const isButtonCallback =
+    (msg.type === 'interactive' && Boolean(msg.interactive?.button_reply)) ||
+    (msg.type === 'button' && Boolean(msg.button?.payload || msg.button?.text));
+
+  if (isButtonCallback) {
+    const buttonId =
+      msg.interactive?.button_reply?.id ?? msg.button?.payload ?? '';
+    const buttonTitle =
+      msg.interactive?.button_reply?.title ?? msg.button?.text ?? '';
+
+    if (
+      buttonId === '🛑 STOP / Opt-Out' ||
+      buttonTitle === '🛑 STOP / Opt-Out' ||
+      buttonId.startsWith('OPT_OUT:')
+    ) {
       await handleTier2GlobalOptOut(deps, {
         recipientE164: senderE164,
         source: 'INTERACTIVE_BUTTON',
@@ -96,8 +167,13 @@ export async function routeInboundWhatsAppMessage(
       return;
     }
 
-    if (buttonId.startsWith('CANCEL_JOB:')) {
-      const scheduleId = buttonId.slice('CANCEL_JOB:'.length);
+    if (
+      buttonId.startsWith('CANCEL_JOB:') ||
+      buttonId.startsWith('CANCEL_SCHEDULE:')
+    ) {
+      const scheduleId = buttonId.startsWith('CANCEL_JOB:')
+        ? buttonId.slice('CANCEL_JOB:'.length)
+        : buttonId.slice('CANCEL_SCHEDULE:'.length);
       await cancelSchedule(deps.pool, scheduleId, user.id, 'USER_CANCELLED');
       await deps.adapter.sendText(
         senderE164,
@@ -113,6 +189,8 @@ export async function routeInboundWhatsAppMessage(
       if (buttonId.startsWith('SENT_VIA_PERSONAL:')) {
         const scheduleId = buttonId.slice('SENT_VIA_PERSONAL:'.length);
         await confirmPersonalSend(deps.pool, scheduleId, user.id);
+      } else {
+        await confirmLatestPersonalSend(deps.pool, user.id);
       }
       await deps.adapter.sendText(
         senderE164,
@@ -121,24 +199,190 @@ export async function routeInboundWhatsAppMessage(
       return;
     }
 
-    if (buttonId.startsWith('BOT_RELAY:')) {
-      await deps.adapter.sendText(
-        senderE164,
-        'Bot Relay has been queued for this message.',
+    if (
+      buttonId.startsWith('BOT_RELAY:') ||
+      buttonId.startsWith('SEND_VIA_BOT_NOW:')
+    ) {
+      const scheduleId = buttonId.startsWith('BOT_RELAY:')
+        ? buttonId.slice('BOT_RELAY:'.length)
+        : buttonId.slice('SEND_VIA_BOT_NOW:'.length);
+      const delegated = await triggerImmediateBotRelay(
+        deps.pool,
+        scheduleId,
+        user.id,
       );
+      if (delegated) {
+        await deps.adapter.sendText(
+          senderE164,
+          'Bot Relay has been queued for immediate delivery.',
+        );
+      } else {
+        await deps.adapter.sendText(
+          senderE164,
+          'Unable to trigger Bot Relay. Ensure the recipient has opted in and the schedule is still active.',
+        );
+      }
       return;
     }
 
-    if (buttonId.startsWith('EDIT_JOB:')) {
+    if (
+      buttonId.startsWith('EDIT_JOB:') ||
+      buttonId.startsWith('EDIT_MESSAGE:')
+    ) {
+      const scheduleId = buttonId.startsWith('EDIT_JOB:')
+        ? buttonId.slice('EDIT_JOB:'.length)
+        : buttonId.slice('EDIT_MESSAGE:'.length);
+      const editDraft = deps.appDek.encryptProfileField(
+        JSON.stringify({ scheduleId }),
+      );
+      await upsertConversationState(deps.pool, {
+        senderPhoneHash: phoneBlindIdx,
+        stateStep: 'AWAITING_EDIT_MESSAGE',
+        draftPayloadEncrypted: editDraft,
+        ttlMinutes: 15,
+      });
       await deps.adapter.sendText(
         senderE164,
-        'Send your updated schedule message to replace this job.',
+        'Send your updated message text (max 500 characters) to replace this scheduled message.',
       );
       return;
     }
   }
 
-  // 2. Non-text multimedia rejection
+  // 2. Active conversation_states continuation (checked BEFORE non-text rejection so WhatsApp contact cards work!)
+  const activeState = await getActiveConversationState(deps.pool, phoneBlindIdx);
+  if (activeState) {
+    if (
+      activeState.state_step === 'AWAITING_RECIPIENT_E164' &&
+      activeState.draft_payload_encrypted &&
+      (msg.type === 'text' || msg.type === 'contacts')
+    ) {
+      const buf = Buffer.isBuffer(activeState.draft_payload_encrypted)
+        ? activeState.draft_payload_encrypted
+        : Buffer.from(activeState.draft_payload_encrypted, 'base64');
+      const { plaintext: rawJson } = deps.appDek.decryptProfileField(buf);
+      const draft = JSON.parse(rawJson) as {
+        recipientName?: string;
+        scheduledAtIso?: string;
+        messageBody: string;
+      };
+
+      let candidatePhone: string | undefined;
+      let contactName: string | undefined;
+      if (msg.type === 'contacts') {
+        const extracted = extractPhoneFromContactCards(msg.contacts);
+        candidatePhone = extracted.rawPhone;
+        contactName = extracted.formattedName;
+      } else {
+        candidatePhone = (msg.text?.body ?? '').trim();
+      }
+
+      if (!candidatePhone) {
+        await deps.adapter.sendText(
+          senderE164,
+          'Could not read a valid phone number from that contact. Please reply with an E.164 phone number (e.g. +14155550199).',
+        );
+        return;
+      }
+
+      const recipientE164 = canonicalizeE164(candidatePhone);
+      await clearConversationState(deps.pool, phoneBlindIdx);
+      await finalizeScheduleCreation(deps, {
+        sender: user,
+        senderE164,
+        recipientE164,
+        recipientName: draft.recipientName ?? contactName ?? 'Recipient',
+        scheduledAt: draft.scheduledAtIso
+          ? new Date(draft.scheduledAtIso)
+          : new Date(Date.now() + 3600_000),
+        messageBody: draft.messageBody,
+      });
+      return;
+    }
+
+    if (
+      activeState.state_step === 'AWAITING_EDIT_MESSAGE' &&
+      activeState.draft_payload_encrypted &&
+      msg.type === 'text'
+    ) {
+      const updatedBody = (msg.text?.body ?? '').trim();
+      const mediaCheck = validatePlainTextAndMedia('text', updatedBody);
+      if (!mediaCheck.allowed) {
+        await deps.adapter.sendText(
+          senderE164,
+          mediaCheck.errorMessage ?? 'Message must be plain text up to 500 characters.',
+        );
+        return;
+      }
+
+      const buf = Buffer.isBuffer(activeState.draft_payload_encrypted)
+        ? activeState.draft_payload_encrypted
+        : Buffer.from(activeState.draft_payload_encrypted, 'base64');
+      const { plaintext: rawJson } = deps.appDek.decryptProfileField(buf);
+      const { scheduleId } = JSON.parse(rawJson) as { scheduleId: string };
+
+      const existing = await findScheduleByIdForUser(deps.pool, scheduleId, user.id);
+      if (!existing) {
+        await clearConversationState(deps.pool, phoneBlindIdx);
+        await deps.adapter.sendText(
+          senderE164,
+          'That scheduled message could not be found or is no longer editable.',
+        );
+        return;
+      }
+
+      const recipientPhoneBuf = Buffer.isBuffer(existing.recipient_phone_encrypted)
+        ? existing.recipient_phone_encrypted
+        : Buffer.from(existing.recipient_phone_encrypted, 'base64');
+      const { plaintext: recipientE164 } =
+        deps.appDek.decryptProfileField(recipientPhoneBuf);
+
+      const sealed = await deps.kmsEnvelope.encryptMessage(updatedBody);
+      const waMeLink = buildWaMeLink(recipientE164, updatedBody);
+
+      const updated = await updateScheduleMessageContent(
+        deps.pool,
+        scheduleId,
+        user.id,
+        {
+          messageContentEncrypted: sealed.messageContentEncrypted,
+          dekEncrypted: sealed.dekEncrypted,
+          kmsKeyId: sealed.kmsKeyId,
+          contentSha256: computeContentSha256(updatedBody),
+          waMeLink,
+        },
+      );
+      await clearConversationState(deps.pool, phoneBlindIdx);
+
+      if (updated) {
+        await deps.adapter.sendText(
+          senderE164,
+          'Your scheduled message text has been updated.',
+        );
+      } else {
+        await deps.adapter.sendText(
+          senderE164,
+          'Unable to edit this schedule because it is already dispatching or completed.',
+        );
+      }
+      return;
+    }
+
+    if (
+      activeState.state_step === 'TIER1_OPT_OUT_DISAMBIGUATION' &&
+      msg.type === 'text'
+    ) {
+      await handleTier1DisambiguationReply(deps, {
+        recipientE164: senderE164,
+        selectionText: (msg.text?.body ?? '').trim(),
+        state: activeState,
+        metaMessageId: msg.id,
+      });
+      return;
+    }
+  }
+
+  // 3. Non-text multimedia rejection
   if (msg.type !== 'text') {
     const check = validatePlainTextAndMedia(msg.type);
     await deps.adapter.sendText(
@@ -149,45 +393,6 @@ export async function routeInboundWhatsAppMessage(
   }
 
   const rawText = (msg.text?.body ?? '').trim();
-
-  // 3. Active conversation_states continuation
-  const activeState = await getActiveConversationState(deps.pool, phoneBlindIdx);
-  if (activeState) {
-    if (activeState.state_step === 'TIER1_OPT_OUT_DISAMBIGUATION') {
-      await handleTier1DisambiguationReply(deps, {
-        recipientE164: senderE164,
-        selectionText: rawText,
-        state: activeState,
-        metaMessageId: msg.id,
-      });
-      return;
-    }
-
-    if (activeState.state_step === 'AWAITING_RECIPIENT_E164' && activeState.draft_payload_encrypted) {
-      const buf = Buffer.isBuffer(activeState.draft_payload_encrypted)
-        ? activeState.draft_payload_encrypted
-        : Buffer.from(activeState.draft_payload_encrypted, 'base64');
-      const { plaintext: rawJson } = deps.appDek.decryptProfileField(buf);
-      const draft = JSON.parse(rawJson) as {
-        recipientName?: string;
-        scheduledAtIso?: string;
-        messageBody: string;
-      };
-      const recipientE164 = canonicalizeE164(rawText);
-      await clearConversationState(deps.pool, phoneBlindIdx);
-      await finalizeScheduleCreation(deps, {
-        sender: user,
-        senderE164,
-        recipientE164,
-        recipientName: draft.recipientName ?? 'Recipient',
-        scheduledAt: draft.scheduledAtIso
-          ? new Date(draft.scheduledAtIso)
-          : new Date(Date.now() + 3600_000),
-        messageBody: draft.messageBody,
-      });
-      return;
-    }
-  }
 
   // 4. Phase-1 keywords (explicitly excluding Cancel/End/Quit)
   if (isExcludedConversationalWord(rawText)) {
@@ -216,11 +421,27 @@ export async function routeInboundWhatsAppMessage(
     return;
   }
 
-  if (upper === 'START' || upper === 'YES') {
+  if (
+    upper === 'START' ||
+    upper === 'YES' ||
+    upper.startsWith('START ')
+  ) {
+    const optInSource = upper.startsWith('START') ? 'INBOUND_START' : 'INBOUND_YES';
+    let targetSenderHash = phoneBlindIdx;
+    if (upper.startsWith('START ')) {
+      const arg = rawText.slice('START '.length).trim();
+      if (/^[0-9a-f]{64}$/i.test(arg)) {
+        targetSenderHash = arg.toLowerCase();
+      } else if (/^\+?[1-9]\d{6,14}$/.test(arg)) {
+        const senderArgE164 = canonicalizeE164(arg.startsWith('+') ? arg : `+${arg}`);
+        targetSenderHash = computePhoneBlindIndex(senderArgE164, pepper);
+      }
+    }
+
     await upsertInboundOptIn(deps.pool, {
-      senderPhoneHash: phoneBlindIdx,
+      senderPhoneHash: targetSenderHash,
       recipientPhoneHash: phoneBlindIdx,
-      source: upper,
+      source: optInSource,
       metaMessageId: msg.id,
     });
     await deps.adapter.sendText(
@@ -239,16 +460,17 @@ export async function routeInboundWhatsAppMessage(
     return;
   }
 
-  if (upper.startsWith('UNSUBSCRIBE ') || upper.startsWith('STOP ')) {
-    const targetSenderName = upper.startsWith('UNSUBSCRIBE ')
-      ? rawText.slice('UNSUBSCRIBE '.length).trim()
-      : rawText.slice('STOP '.length).trim();
-    await handleTier1PerSenderOptOut(deps, {
-      recipientE164: senderE164,
-      targetSenderName,
-      metaMessageId: msg.id,
-    });
-    return;
+  // Strictly match `UNSUBSCRIBE <Name>` for Tier 1; never misclassify natural phrases like "Stop by the store"
+  if (upper.startsWith('UNSUBSCRIBE ')) {
+    const targetSenderName = rawText.slice('UNSUBSCRIBE '.length).trim();
+    if (targetSenderName.length > 0) {
+      await handleTier1PerSenderOptOut(deps, {
+        recipientE164: senderE164,
+        targetSenderName,
+        metaMessageId: msg.id,
+      });
+      return;
+    }
   }
 
   // 5. Default fallthrough to ScheduleCreationService
