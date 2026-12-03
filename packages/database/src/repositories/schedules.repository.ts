@@ -1,0 +1,384 @@
+import { Pool, PoolClient } from 'pg';
+import { DispatchMode, ScheduledMessageStatus } from '@scheduler/types';
+
+type Queryable = Pool | PoolClient;
+
+export interface ScheduledMessageRow {
+  id: string;
+  user_id: string;
+  sender_phone_hash: string;
+  sender_phone_encrypted: Buffer;
+  recipient_phone_hash: string;
+  recipient_phone_encrypted: Buffer;
+  recipient_name_encrypted: Buffer;
+  message_content_encrypted: Buffer;
+  dek_encrypted: Buffer;
+  kms_key_id: string;
+  salt_id: string;
+  content_sha256: string;
+  wa_me_link: string;
+  scheduled_at: Date;
+  notify_at: Date;
+  notified_at: Date | null;
+  escalated_at: Date | null;
+  dispatched_at: Date | null;
+  personal_send_confirmed_at: Date | null;
+  sender_timezone: string;
+  expires_at: Date;
+  dispatch_mode: DispatchMode;
+  auto_fallback: boolean;
+  fallback_reason: string | null;
+  status: ScheduledMessageStatus;
+  version: number;
+  lease_timeout_at: Date | null;
+  lease_owner: string | null;
+  next_retry_at: Date | null;
+  retry_count: number;
+  max_retries: number;
+  idempotency_key: string;
+  meta_message_id: string | null;
+  fbtrace_id: string | null;
+  error_code: string | null;
+  error_message: string | null;
+  consent_status: 'UNKNOWN' | 'OPTED_IN' | 'OPTED_OUT';
+  consent_proof_at: Date | null;
+  template_name: string;
+  template_language: string;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface CreateScheduledMessageInput {
+  userId: string;
+  senderPhoneHash: string;
+  senderPhoneEncrypted: Buffer;
+  recipientPhoneHash: string;
+  recipientPhoneEncrypted: Buffer;
+  recipientNameEncrypted: Buffer;
+  messageContentEncrypted: Buffer;
+  dekEncrypted: Buffer;
+  kmsKeyId: string;
+  saltId?: string;
+  contentSha256: string;
+  waMeLink: string;
+  scheduledAt: Date;
+  senderTimezone: string;
+  dispatchMode?: DispatchMode;
+  autoFallback?: boolean;
+  idempotencyKey: string;
+  consentStatus?: 'UNKNOWN' | 'OPTED_IN' | 'OPTED_OUT';
+  maxRetries?: number;
+}
+
+export interface UpdateScheduleMessageContentInput {
+  messageContentEncrypted: Buffer;
+  dekEncrypted: Buffer;
+  kmsKeyId: string;
+  contentSha256: string;
+  waMeLink: string;
+}
+
+const TEN_MINUTES_MS = 10 * 60 * 1000;
+
+export async function createScheduledMessage(
+  pool: Pool,
+  input: CreateScheduledMessageInput
+): Promise<ScheduledMessageRow> {
+  const nowMs = Date.now();
+  const scheduledMs = input.scheduledAt.getTime();
+  const isFastTrack = scheduledMs - nowMs < TEN_MINUTES_MS;
+  const initialStatus = isFastTrack
+    ? ScheduledMessageStatus.FAST_TRACK
+    : ScheduledMessageStatus.PENDING;
+  const notifyAt = isFastTrack
+    ? input.scheduledAt
+    : new Date(Math.min(scheduledMs - TEN_MINUTES_MS, scheduledMs));
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const inserted = await client.query<ScheduledMessageRow>(
+      `INSERT INTO scheduled_messages (
+         user_id,
+         sender_phone_hash,
+         sender_phone_encrypted,
+         recipient_phone_hash,
+         recipient_phone_encrypted,
+         recipient_name_encrypted,
+         message_content_encrypted,
+         dek_encrypted,
+         kms_key_id,
+         salt_id,
+         content_sha256,
+         wa_me_link,
+         scheduled_at,
+         notify_at,
+         sender_timezone,
+         dispatch_mode,
+         auto_fallback,
+         status,
+         idempotency_key,
+         consent_status,
+         max_retries
+       )
+       VALUES (
+         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+         $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21
+       )
+       RETURNING *`,
+      [
+        input.userId,
+        input.senderPhoneHash,
+        input.senderPhoneEncrypted,
+        input.recipientPhoneHash,
+        input.recipientPhoneEncrypted,
+        input.recipientNameEncrypted,
+        input.messageContentEncrypted,
+        input.dekEncrypted,
+        input.kmsKeyId,
+        input.saltId ?? 'v1',
+        input.contentSha256,
+        input.waMeLink,
+        input.scheduledAt,
+        notifyAt,
+        input.senderTimezone,
+        input.dispatchMode ?? 'HYBRID',
+        input.autoFallback ?? false,
+        initialStatus,
+        input.idempotencyKey,
+        input.consentStatus ?? 'UNKNOWN',
+        input.maxRetries ?? 3,
+      ]
+    );
+
+    const row = inserted.rows[0];
+    await client.query(
+      `INSERT INTO scheduled_message_events (
+         message_id,
+         from_status,
+         to_status,
+         version,
+         actor,
+         reason
+       )
+       VALUES ($1, NULL, $2, $3, 'ALICE', 'Schedule created')`,
+      [row.id, row.status, row.version]
+    );
+
+    await client.query('COMMIT');
+    return row;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function disableAutoFallback(
+  pool: Queryable,
+  messageId: string,
+  userId: string
+): Promise<ScheduledMessageRow | null> {
+  const result = await pool.query<ScheduledMessageRow>(
+    `UPDATE scheduled_messages
+     SET auto_fallback = FALSE,
+         version = version + 1,
+         updated_at = NOW()
+     WHERE id = $1
+       AND user_id = $2
+     RETURNING *`,
+    [messageId, userId]
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function cancelSchedule(
+  pool: Pool,
+  messageId: string,
+  actor: string,
+  reason: string
+): Promise<ScheduledMessageRow | null> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const updated = await client.query<
+      ScheduledMessageRow & { from_status: string }
+    >(
+      `WITH target AS (
+         SELECT id, status AS from_status
+         FROM scheduled_messages
+         WHERE id = $1
+           AND status IN ('PENDING', 'NOTIFIED', 'FAST_TRACK', 'AWAITING_CONFIRMATION')
+         FOR UPDATE
+       ),
+       upd AS (
+         UPDATE scheduled_messages sm
+         SET status = 'CANCELLED',
+             version = sm.version + 1,
+             updated_at = NOW()
+         FROM target t
+         WHERE sm.id = t.id
+         RETURNING sm.*, t.from_status
+       )
+       SELECT * FROM upd`,
+      [messageId]
+    );
+
+    const row = updated.rows[0];
+    if (!row) {
+      await client.query('COMMIT');
+      return null;
+    }
+
+    await client.query(
+      `INSERT INTO scheduled_message_events (
+         message_id,
+         from_status,
+         to_status,
+         version,
+         actor,
+         reason
+       )
+       VALUES ($1, $2, 'CANCELLED', $3, $4, $5)`,
+      [row.id, row.from_status, row.version, actor, reason]
+    );
+
+    await client.query('COMMIT');
+    return row;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function confirmPersonalSend(
+  pool: Pool,
+  messageId: string,
+  userId: string
+): Promise<ScheduledMessageRow | null> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const updated = await client.query<
+      ScheduledMessageRow & { from_status: string }
+    >(
+      `WITH target AS (
+         SELECT id, status AS from_status
+         FROM scheduled_messages
+         WHERE id = $1
+           AND user_id = $2
+           AND status IN ('PENDING', 'NOTIFIED', 'FAST_TRACK', 'AWAITING_CONFIRMATION', 'DISPATCHING')
+           AND status != 'SENT_VIA_BOT'
+         FOR UPDATE
+       ),
+       upd AS (
+         UPDATE scheduled_messages sm
+         SET personal_send_confirmed_at = NOW(),
+             status = 'SENT_VIA_PERSONAL',
+             version = sm.version + 1,
+             updated_at = NOW()
+         FROM target t
+         WHERE sm.id = t.id
+         RETURNING sm.*, t.from_status
+       )
+       SELECT * FROM upd`,
+      [messageId, userId]
+    );
+
+    const row = updated.rows[0];
+    if (!row) {
+      await client.query('COMMIT');
+      return null;
+    }
+
+    await client.query(
+      `INSERT INTO scheduled_message_events (
+         message_id,
+         from_status,
+         to_status,
+         version,
+         actor,
+         reason
+       )
+       VALUES ($1, $2, 'SENT_VIA_PERSONAL', $3, 'ALICE', 'Personal send confirmed')`,
+      [row.id, row.from_status, row.version]
+    );
+
+    await client.query('COMMIT');
+    return row;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function updateScheduleMessageContent(
+  pool: Queryable,
+  messageId: string,
+  userId: string,
+  input: UpdateScheduleMessageContentInput
+): Promise<ScheduledMessageRow | null> {
+  const result = await pool.query<ScheduledMessageRow>(
+    `UPDATE scheduled_messages
+     SET message_content_encrypted = $3,
+         dek_encrypted = $4,
+         kms_key_id = $5,
+         content_sha256 = $6,
+         wa_me_link = $7,
+         version = version + 1,
+         updated_at = NOW()
+     WHERE id = $1
+       AND user_id = $2
+       AND status IN ('PENDING', 'NOTIFIED', 'FAST_TRACK')
+     RETURNING *`,
+    [
+      messageId,
+      userId,
+      input.messageContentEncrypted,
+      input.dekEncrypted,
+      input.kmsKeyId,
+      input.contentSha256,
+      input.waMeLink,
+    ]
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function countActive24hSchedules(
+  pool: Queryable,
+  userId: string
+): Promise<number> {
+  const result = await pool.query<{ count: string }>(
+    `SELECT COUNT(*)::text AS count
+     FROM scheduled_messages
+     WHERE user_id = $1
+       AND created_at >= NOW() - INTERVAL '24 hours'
+       AND status != 'CANCELLED'`,
+    [userId]
+  );
+  return Number(result.rows[0]?.count ?? 0);
+}
+
+export async function countDistinctRecipientsForContentHash1h(
+  pool: Queryable,
+  userId: string,
+  contentSha256: string
+): Promise<number> {
+  const result = await pool.query<{ count: string }>(
+    `SELECT COUNT(DISTINCT recipient_phone_hash)::text AS count
+     FROM scheduled_messages
+     WHERE user_id = $1
+       AND content_sha256 = $2
+       AND created_at >= NOW() - INTERVAL '1 hour'`,
+    [userId, contentSha256]
+  );
+  return Number(result.rows[0]?.count ?? 0);
+}
