@@ -80,41 +80,82 @@ export async function upsertInboundOptIn(
     );
   }
 
-  await pool.query(
-    `INSERT INTO recipient_consents (
-       sender_phone_hash,
-       recipient_phone_hash,
-       status,
-       source,
-       meta_message_id,
-       consent_proof_at,
-       opt_in_expires_at,
-       updated_at
-     )
-     VALUES (
-       $1,
-       $2,
-       'OPTED_IN',
-       $3,
-       $4,
-       NOW(),
-       NOW() + INTERVAL '2 years',
-       NOW()
-     )
-     ON CONFLICT (sender_phone_hash, recipient_phone_hash) DO UPDATE SET
-       status = 'OPTED_IN',
-       source = EXCLUDED.source,
-       meta_message_id = EXCLUDED.meta_message_id,
-       consent_proof_at = NOW(),
-       opt_in_expires_at = NOW() + INTERVAL '2 years',
-       updated_at = NOW()`,
-    [
-      input.senderPhoneHash,
-      input.recipientPhoneHash,
-      input.source,
-      input.metaMessageId ?? null,
-    ]
-  );
+  const senderHashesToOptIn = new Set<string>();
+  if (input.senderPhoneHash && input.senderPhoneHash !== input.recipientPhoneHash) {
+    senderHashesToOptIn.add(input.senderPhoneHash);
+  } else {
+    // Bare START/YES: resolve inviting senders from active pending schedules or prior consent rows
+    const pendingSenders = await pool.query<{ sender_phone_hash: string }>(
+      `SELECT DISTINCT sender_phone_hash
+       FROM scheduled_messages
+       WHERE recipient_phone_hash = $1
+         AND status IN ('PENDING', 'NOTIFIED', 'FAST_TRACK', 'AWAITING_CONFIRMATION')
+       UNION
+       SELECT DISTINCT sender_phone_hash
+       FROM recipient_consents
+       WHERE recipient_phone_hash = $1
+         AND sender_phone_hash != $1`,
+      [input.recipientPhoneHash]
+    );
+    for (const row of pendingSenders.rows) {
+      senderHashesToOptIn.add(row.sender_phone_hash);
+    }
+    if (senderHashesToOptIn.size === 0) {
+      senderHashesToOptIn.add(input.senderPhoneHash);
+    }
+  }
+
+  for (const senderPhoneHash of senderHashesToOptIn) {
+    await pool.query(
+      `INSERT INTO recipient_consents (
+         sender_phone_hash,
+         recipient_phone_hash,
+         status,
+         source,
+         meta_message_id,
+         consent_proof_at,
+         opt_in_expires_at,
+         updated_at
+       )
+       VALUES (
+         $1,
+         $2,
+         'OPTED_IN',
+         $3,
+         $4,
+         NOW(),
+         NOW() + INTERVAL '2 years',
+         NOW()
+       )
+       ON CONFLICT (sender_phone_hash, recipient_phone_hash) DO UPDATE SET
+         status = 'OPTED_IN',
+         source = EXCLUDED.source,
+         meta_message_id = EXCLUDED.meta_message_id,
+         consent_proof_at = NOW(),
+         opt_in_expires_at = NOW() + INTERVAL '2 years',
+         updated_at = NOW()`,
+      [
+        senderPhoneHash,
+        input.recipientPhoneHash,
+        input.source,
+        input.metaMessageId ?? null,
+      ]
+    );
+
+    if (senderPhoneHash !== input.recipientPhoneHash) {
+      await pool.query(
+        `UPDATE scheduled_messages
+         SET consent_status = 'OPTED_IN',
+             consent_proof_at = NOW(),
+             updated_at = NOW()
+         WHERE sender_phone_hash = $1
+           AND recipient_phone_hash = $2
+           AND status IN ('PENDING', 'NOTIFIED', 'FAST_TRACK', 'AWAITING_CONFIRMATION')
+           AND consent_status = 'UNKNOWN'`,
+        [senderPhoneHash, input.recipientPhoneHash]
+      );
+    }
+  }
 }
 
 export async function listActiveSendersForRecipient(

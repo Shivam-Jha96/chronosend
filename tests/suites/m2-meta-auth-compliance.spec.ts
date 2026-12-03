@@ -142,7 +142,8 @@ describe('M2/M3 API Gateway: Meta Auth, Compliance, NLU Creation & Router', () =
         url: '/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=12345',
       });
       expect(badRes.statusCode).toBe(403);
-    });
+      await fastify.close();
+    }, 15_000);
 
     it('rejects invalid HMAC with 401, expired replay with 400, and ACKs valid POST <= 50ms', async () => {
       vi.mocked(db.tryRecordInboundWebhookEvent).mockResolvedValue(true);
@@ -258,7 +259,8 @@ describe('M2/M3 API Gateway: Meta Auth, Compliance, NLU Creation & Router', () =
       });
       expect(metricsRes.statusCode).toBe(200);
       expect(metricsRes.body).toContain('scheduler_opt_out_total');
-    });
+      await fastify.close();
+    }, 15_000);
   });
 
   describe('3. Anti-Abuse Gates (Plain-Text, 500-char, Quotas, Spam)', () => {

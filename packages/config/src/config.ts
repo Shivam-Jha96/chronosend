@@ -34,10 +34,14 @@ export const envSchema = z.object({
   META_APP_SECRET: z.string().min(1).default('dev-meta-app-secret'),
   META_VERIFY_TOKEN: z.string().min(1).default('mock_verify_token_12345'),
   WABA_PHONE_NUMBER_ID: z.string().min(1).default('15551234567'),
+  WABA_PHONE_E164: z.string().min(1).default('+15551234567'),
   META_SYSTEM_USER_TOKEN: z.string().min(1).default('dev-system-user-token'),
 
   // Volatile-RAM NLU Schedule Parsing Service (EPIC-02)
   NLU_ENDPOINT_URL: z.string().url().default('http://localhost:8080/v1/parse-schedule'),
+
+  // Delivery Worker polling interval (ms)
+  WORKER_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(2000),
 
   // Local / CI MockAPI_Server override (M0-T3)
   MOCK_API_BASE_URL: z.string().url().optional()
@@ -48,7 +52,7 @@ export type AppConfig = z.infer<typeof envSchema>;
 export function loadConfig(env = process.env): AppConfig {
   const result = envSchema.safeParse(env);
   if (!result.success) {
-    console.error('Invalid environment variables:', result.error.format());
+    console.error('Invalid environment variables:', result.error.issues);
     throw new Error('Environment configuration validation failed');
   }
   return result.data;

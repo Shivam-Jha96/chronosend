@@ -8,7 +8,11 @@ import {
   ScheduledMessageJob,
   MAX_PLAINTEXT_MESSAGE_LENGTH
 } from '@scheduler/adapter-sdk';
-import type { InteractiveReplyButton, MetaTemplatePayload } from './templates.js';
+import type {
+  InteractiveListSection,
+  InteractiveReplyButton,
+  MetaTemplatePayload
+} from './templates.js';
 
 export type FetchLike = typeof fetch;
 
@@ -35,14 +39,41 @@ export class MetaApiError extends Error {
   readonly status: number;
   readonly code: number;
   readonly fbtraceId?: string;
+  readonly retryAfterSeconds?: number;
 
-  constructor(params: { status: number; code: number; message: string; fbtraceId?: string }) {
+  constructor(params: {
+    status: number;
+    code: number;
+    message: string;
+    fbtraceId?: string;
+    retryAfterSeconds?: number;
+  }) {
     super(params.message);
     this.name = 'MetaApiError';
     this.status = params.status;
     this.code = params.code;
     this.fbtraceId = params.fbtraceId;
+    this.retryAfterSeconds = params.retryAfterSeconds;
   }
+}
+
+export function parseRetryAfterHeader(headerValue: string | null | undefined): number | undefined {
+  if (!headerValue) return undefined;
+  const trimmed = headerValue.trim();
+  if (!trimmed) return undefined;
+
+  if (/^\d+$/.test(trimmed)) {
+    const secs = Number.parseInt(trimmed, 10);
+    return Number.isFinite(secs) && secs >= 0 ? secs : undefined;
+  }
+
+  const parsedDateMs = Date.parse(trimmed);
+  if (Number.isFinite(parsedDateMs)) {
+    const deltaSecs = Math.ceil((parsedDateMs - Date.now()) / 1000);
+    return Math.max(0, deltaSecs);
+  }
+
+  return undefined;
 }
 
 export class WhatsAppCloudApiAdapter implements IChannelAdapter {
@@ -172,6 +203,33 @@ export class WhatsAppCloudApiAdapter implements IChannelAdapter {
     return this.postMessage(payload);
   }
 
+  async sendInteractiveList(
+    toE164: string,
+    bodyText: string,
+    buttonLabel: string,
+    sections: InteractiveListSection[],
+    idempotencyKey?: string
+  ): Promise<{ wamid: string }> {
+    const payload: Record<string, unknown> = {
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: toE164,
+      type: 'interactive',
+      interactive: {
+        type: 'list',
+        body: { text: bodyText },
+        action: {
+          button: buttonLabel.slice(0, 20),
+          sections
+        }
+      }
+    };
+    if (idempotencyKey) {
+      payload.biz_opaque_callback_data = idempotencyKey;
+    }
+    return this.postMessage(payload);
+  }
+
   async sendText(toE164: string, text: string, idempotencyKey?: string): Promise<{ wamid: string }> {
     if (text.length === 0 || text.length > MAX_PLAINTEXT_MESSAGE_LENGTH) {
       throw new Error(
@@ -246,12 +304,14 @@ export class WhatsAppCloudApiAdapter implements IChannelAdapter {
     const code = errorBody?.error?.code ?? response.status;
     const message = errorBody?.error?.message ?? `Meta Cloud API request failed with status ${response.status}`;
     const fbtraceId = errorBody?.error?.fbtrace_id;
+    const retryAfterSeconds = parseRetryAfterHeader(response.headers?.get?.('retry-after'));
 
     throw new MetaApiError({
       status: response.status,
       code,
       message,
-      fbtraceId
+      fbtraceId,
+      retryAfterSeconds
     });
   }
 }

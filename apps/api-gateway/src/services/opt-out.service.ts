@@ -12,6 +12,7 @@ import {
 } from '@scheduler/database';
 import {
   buildScheduledCancelledTemplate,
+  buildTier1UnsubscribeListSections,
   formatMaskedPhone,
   type WhatsAppCloudApiAdapter,
 } from '@scheduler/adapter-whatsapp-cloud-api';
@@ -145,17 +146,90 @@ export async function handleTier1PerSenderOptOut(
     ttlMinutes: 15,
   });
 
-  const lines = matches.map(
-    (c, idx) => `${idx + 1}️⃣ ${c.senderName} (${c.maskedPhone})`,
-  );
-  lines.push(`${matches.length + 1}️⃣ Both`);
+  if (typeof deps.adapter.sendInteractiveList === 'function') {
+    const sections = buildTier1UnsubscribeListSections(matches);
+    await deps.adapter.sendInteractiveList(
+      input.recipientE164,
+      `Multiple senders match "${input.targetSenderName}". Choose which sender to unsubscribe from:`,
+      'Select Sender',
+      sections,
+      `tier1-list-${blindIdx.slice(0, 12)}-${Date.now()}`,
+    );
+  } else {
+    const lines = matches.map(
+      (c, idx) => `${idx + 1}️⃣ ${c.senderName} (${c.maskedPhone})`,
+    );
+    lines.push(`${matches.length + 1}️⃣ Both`);
 
-  await deps.adapter.sendText(
-    input.recipientE164,
-    `Multiple senders match "${input.targetSenderName}". Reply with a number:\n${lines.join('\n')}`,
-  );
+    await deps.adapter.sendText(
+      input.recipientE164,
+      `Multiple senders match "${input.targetSenderName}". Reply with a number:\n${lines.join('\n')}`,
+    );
+  }
 
   return { status: 'DISAMBIGUATION_REQUIRED' };
+}
+
+export async function handleTier1StatelessListReply(
+  deps: OptOutDeps,
+  input: {
+    recipientE164: string;
+    listReplyId: string;
+    metaMessageId?: string;
+  },
+): Promise<{ handled: boolean; tier?: 'GLOBAL' | 'PER_SENDER' }> {
+  const pepper = deps.blindIndexPepper ?? 'default-dev-pepper-at-least-32-bytes!!';
+  const blindIdx = computePhoneBlindIndex(input.recipientE164, pepper);
+
+  if (input.listReplyId === 'UNSUB_ALL') {
+    await clearConversationState(deps.pool, blindIdx);
+    await handleTier2GlobalOptOut(deps, {
+      recipientE164: input.recipientE164,
+      source: 'INTERACTIVE_LIST_UNSUB_ALL',
+      metaMessageId: input.metaMessageId,
+    });
+    return { handled: true, tier: 'GLOBAL' };
+  }
+
+  if (input.listReplyId.startsWith('UNSUB_PAIR:')) {
+    const senderPhoneHash = input.listReplyId.slice('UNSUB_PAIR:'.length).trim();
+    if (!senderPhoneHash) {
+      return { handled: false };
+    }
+
+    const cancelled = await executeTier1PerSenderOptOutTx(deps.pool, {
+      recipientPhoneHash: blindIdx,
+      senderPhoneHash,
+      metaMessageId: input.metaMessageId,
+    });
+
+    await clearConversationState(deps.pool, blindIdx);
+    deps.onOptOutMetric?.('PER_SENDER');
+
+    const firstCancelled = cancelled[0];
+    if (firstCancelled) {
+      const senderE164 = decryptProfile(deps.appDek, firstCancelled.sender_phone_encrypted);
+      if (senderE164) {
+        const tpl = buildScheduledCancelledTemplate({
+          recipient: formatMaskedPhone(input.recipientE164),
+          scheduledTime: firstCancelled.scheduled_at.toISOString(),
+        });
+        await deps.adapter.sendTemplate(
+          senderE164,
+          tpl,
+          `cancel-pair-${senderPhoneHash.slice(0, 12)}-${Date.now()}`,
+        );
+      }
+    }
+
+    await deps.adapter.sendText(
+      input.recipientE164,
+      'You have opted out of scheduled messages from the selected sender.',
+    );
+    return { handled: true, tier: 'PER_SENDER' };
+  }
+
+  return { handled: false };
 }
 
 export async function handleTier1DisambiguationReply(

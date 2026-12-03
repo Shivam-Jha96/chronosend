@@ -320,6 +320,120 @@ export async function confirmPersonalSend(
   }
 }
 
+export async function findScheduleByIdForUser(
+  pool: Queryable,
+  messageId: string,
+  userId: string
+): Promise<ScheduledMessageRow | null> {
+  const result = await pool.query<ScheduledMessageRow>(
+    `SELECT *
+     FROM scheduled_messages
+     WHERE id = $1
+       AND user_id = $2`,
+    [messageId, userId]
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function confirmLatestPersonalSend(
+  pool: Pool,
+  userId: string
+): Promise<ScheduledMessageRow | null> {
+  const latest = await pool.query<{ id: string }>(
+    `SELECT id
+     FROM scheduled_messages
+     WHERE user_id = $1
+       AND status IN ('AWAITING_CONFIRMATION', 'DISPATCHING', 'NOTIFIED', 'FAST_TRACK', 'PENDING')
+       AND personal_send_confirmed_at IS NULL
+     ORDER BY updated_at DESC
+     LIMIT 1`,
+    [userId]
+  );
+  const targetId = latest.rows[0]?.id;
+  if (!targetId) {
+    return null;
+  }
+  return confirmPersonalSend(pool, targetId, userId);
+}
+
+export async function triggerImmediateBotRelay(
+  pool: Pool,
+  messageId: string,
+  userId: string
+): Promise<ScheduledMessageRow | null> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const updated = await client.query<
+      ScheduledMessageRow & { from_status: string }
+    >(
+      `WITH target AS (
+         SELECT sm.id, sm.status AS from_status
+         FROM scheduled_messages sm
+         WHERE sm.id = $1
+           AND sm.user_id = $2
+           AND sm.status IN ('PENDING', 'NOTIFIED', 'FAST_TRACK', 'AWAITING_CONFIRMATION')
+           AND sm.personal_send_confirmed_at IS NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM recipient_global_opt_outs g
+             WHERE g.recipient_phone_hash = sm.recipient_phone_hash
+           )
+           AND EXISTS (
+             SELECT 1 FROM recipient_consents rc
+             WHERE rc.sender_phone_hash = sm.sender_phone_hash
+               AND rc.recipient_phone_hash = sm.recipient_phone_hash
+               AND rc.status = 'OPTED_IN'
+               AND rc.opt_in_expires_at > NOW()
+           )
+         FOR UPDATE
+       ),
+       upd AS (
+         UPDATE scheduled_messages sm
+         SET status = 'AWAITING_CONFIRMATION',
+             auto_fallback = TRUE,
+             fallback_reason = 'USER_DELEGATED',
+             scheduled_at = LEAST(sm.scheduled_at, NOW() - INTERVAL '10 minutes'),
+             next_retry_at = NULL,
+             version = sm.version + 1,
+             updated_at = NOW()
+         FROM target t
+         WHERE sm.id = t.id
+         RETURNING sm.*, t.from_status
+       )
+       SELECT * FROM upd`,
+      [messageId, userId]
+    );
+
+    const row = updated.rows[0];
+    if (!row) {
+      await client.query('COMMIT');
+      return null;
+    }
+
+    await client.query(
+      `INSERT INTO scheduled_message_events (
+         message_id,
+         from_status,
+         to_status,
+         version,
+         actor,
+         reason
+       )
+       VALUES ($1, $2, 'AWAITING_CONFIRMATION', $3, 'ALICE', 'User delegated immediate Bot Relay')`,
+      [row.id, row.from_status, row.version]
+    );
+
+    await client.query('COMMIT');
+    return row;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 export async function updateScheduleMessageContent(
   pool: Queryable,
   messageId: string,

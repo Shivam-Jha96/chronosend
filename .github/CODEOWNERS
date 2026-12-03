@@ -1,0 +1,11 @@
+# Code Owners — SchedulerBot Model C v4.4 HYBRID
+
+# Default owners for all repository files
+* @Shivam-Jha96 @Preeti123456
+
+# Security, Cryptography, Database Migrations, and Infrastructure require explicit review
+/packages/crypto/ @Shivam-Jha96 @Preeti123456
+/packages/database/migrations/ @Shivam-Jha96 @Preeti123456
+/infra/ @Shivam-Jha96 @Preeti123456
+/.github/ @Shivam-Jha96 @Preeti123456
+/scripts/check-v12-guardrails.mjs @Shivam-Jha96 @Preeti123456

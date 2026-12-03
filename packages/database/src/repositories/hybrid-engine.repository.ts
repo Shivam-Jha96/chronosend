@@ -29,6 +29,8 @@ export interface RecordBotRelayFailureInput {
   errorMessage: string;
   fbtraceId?: string;
   permanent?: boolean;
+  /** Optional Retry-After backoff in seconds (e.g., from Meta HTTP 429 response header). */
+  retryAfterSeconds?: number;
 }
 
 export async function claimDueNotifications(
@@ -234,6 +236,7 @@ export async function listCasEligibleFallbackCandidates(
        AND personal_send_confirmed_at IS NULL
        AND auto_fallback = TRUE
        AND retry_count < max_retries
+       AND (next_retry_at IS NULL OR next_retry_at <= NOW())
      ORDER BY scheduled_at ASC
      LIMIT $1`,
     [limit]
@@ -260,6 +263,7 @@ export async function claimBotRelayCasLease(
          AND sm.personal_send_confirmed_at IS NULL
          AND sm.auto_fallback = TRUE
          AND sm.retry_count < sm.max_retries
+         AND (sm.next_retry_at IS NULL OR sm.next_retry_at <= NOW())
          AND NOT EXISTS (
            SELECT 1 FROM recipient_global_opt_outs g
            WHERE g.recipient_phone_hash = sm.recipient_phone_hash
@@ -359,6 +363,11 @@ export async function recordBotRelayFailure(
              WHEN $6::boolean OR (retry_count + 1 >= max_retries) THEN 'FAILED'::scheduled_message_status
              ELSE 'AWAITING_CONFIRMATION'::scheduled_message_status
            END,
+           next_retry_at = CASE
+             WHEN $6::boolean OR (retry_count + 1 >= max_retries) THEN NULL
+             WHEN $7::integer IS NOT NULL AND $7::integer > 0 THEN NOW() + make_interval(secs => $7::integer)
+             ELSE NULL
+           END,
            lease_owner = NULL,
            lease_timeout_at = NULL,
            version = version + 1,
@@ -374,6 +383,7 @@ export async function recordBotRelayFailure(
         input.errorMessage,
         input.fbtraceId ?? null,
         input.permanent ?? false,
+        input.retryAfterSeconds ?? null,
       ]
     );
 

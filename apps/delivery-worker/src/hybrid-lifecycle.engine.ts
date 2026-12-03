@@ -346,6 +346,11 @@ export class HybridLifecycleEngine {
         const errorMessage = err instanceof Error ? err.message : String(err);
         const fbtraceId = isMetaErr ? err.fbtraceId : undefined;
         const permanent = isMetaErr ? err.status >= 400 && err.status < 500 && err.status !== 429 : false;
+        const retryAfterSeconds = isMetaErr
+          ? err.status === 429
+            ? (err.retryAfterSeconds ?? 60)
+            : err.retryAfterSeconds
+          : undefined;
 
         await recordBotRelayFailure(this.pool, {
           messageId: claimed.id,
@@ -353,7 +358,8 @@ export class HybridLifecycleEngine {
           errorCode,
           errorMessage,
           fbtraceId,
-          permanent
+          permanent,
+          retryAfterSeconds
         });
       } finally {
         this.zeroizeEnvelopes([senderNameEnv, senderPhoneEnv, recipientPhoneEnv, bodyEnv]);
