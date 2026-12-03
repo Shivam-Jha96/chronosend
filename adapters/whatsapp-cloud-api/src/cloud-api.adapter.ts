@@ -8,6 +8,42 @@ import {
   ScheduledMessageJob,
   MAX_PLAINTEXT_MESSAGE_LENGTH
 } from '@scheduler/adapter-sdk';
+import type { InteractiveReplyButton, MetaTemplatePayload } from './templates.js';
+
+export type FetchLike = typeof fetch;
+
+export interface WhatsAppCloudApiConfig {
+  baseUrl?: string;
+  apiVersion?: string;
+  phoneNumberId?: string;
+  systemUserToken?: string;
+  fetchImpl?: FetchLike;
+}
+
+export interface MetaMessageResponse {
+  messaging_product?: string;
+  contacts?: Array<{ input: string; wa_id: string }>;
+  messages?: Array<{ id: string }>;
+}
+
+export interface MetaQualityRatingResponse {
+  id?: string;
+  quality_rating?: string;
+}
+
+export class MetaApiError extends Error {
+  readonly status: number;
+  readonly code: number;
+  readonly fbtraceId?: string;
+
+  constructor(params: { status: number; code: number; message: string; fbtraceId?: string }) {
+    super(params.message);
+    this.name = 'MetaApiError';
+    this.status = params.status;
+    this.code = params.code;
+    this.fbtraceId = params.fbtraceId;
+  }
+}
 
 export class WhatsAppCloudApiAdapter implements IChannelAdapter {
   readonly channelId = 'whatsapp-cloud-api';
@@ -29,8 +65,29 @@ export class WhatsAppCloudApiAdapter implements IChannelAdapter {
     }
   };
 
-  async initialize(_accountConfig: ChannelAccountConfig): Promise<void> {
-    // M2 (EPIC-07): Validates Meta Graph API v22.0 System User Token & WABA Phone Number ID
+  private baseUrl: string;
+  private apiVersion: string;
+  private phoneNumberId: string;
+  private systemUserToken: string;
+  private fetchImpl: FetchLike;
+
+  constructor(config: WhatsAppCloudApiConfig = {}) {
+    this.baseUrl = (config.baseUrl ?? process.env.META_GRAPH_API_BASE_URL ?? 'https://graph.facebook.com').replace(
+      /\/+$/,
+      ''
+    );
+    this.apiVersion = config.apiVersion ?? process.env.META_GRAPH_API_VERSION ?? 'v22.0';
+    this.phoneNumberId = config.phoneNumberId ?? process.env.WABA_PHONE_NUMBER_ID ?? '';
+    this.systemUserToken = config.systemUserToken ?? process.env.META_SYSTEM_USER_TOKEN ?? '';
+    this.fetchImpl = config.fetchImpl ?? globalThis.fetch;
+  }
+
+  async initialize(accountConfig: ChannelAccountConfig): Promise<void> {
+    const creds = accountConfig.credentials as Record<string, string | undefined>;
+    if (creds.phoneNumberId) this.phoneNumberId = creds.phoneNumberId;
+    if (creds.systemUserToken) this.systemUserToken = creds.systemUserToken;
+    if (creds.baseUrl) this.baseUrl = creds.baseUrl.replace(/\/+$/, '');
+    if (creds.apiVersion) this.apiVersion = creds.apiVersion;
   }
 
   async shutdown(_accountId: string): Promise<void> {
@@ -65,17 +122,137 @@ export class WhatsAppCloudApiAdapter implements IChannelAdapter {
       );
     }
 
-    // M2 (EPIC-07): Dispatches via Meta Graph API v22.0:
-    // POST {META_GRAPH_API_BASE_URL}/v22.0/{WABA_PHONE_NUMBER_ID}/messages
-    // with biz_opaque_callback_data = job.idempotencyKey
+    const { wamid } = await this.sendText(job.recipientId, text, job.idempotencyKey);
+
     return {
       messageId: job.id,
-      externalMessageId: `wamid.${Date.now()}`,
+      externalMessageId: wamid,
       channelId: this.channelId,
       recipientId: job.recipientId,
       status: 'SENT',
       deliveredAt: new Date()
     };
+  }
+
+  async sendTemplate(
+    toE164: string,
+    templatePayload: MetaTemplatePayload,
+    idempotencyKey: string
+  ): Promise<{ wamid: string }> {
+    return this.postMessage({
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: toE164,
+      type: 'template',
+      template: templatePayload,
+      biz_opaque_callback_data: idempotencyKey
+    });
+  }
+
+  async sendInteractiveButtons(
+    toE164: string,
+    bodyText: string,
+    buttons: InteractiveReplyButton[],
+    idempotencyKey?: string
+  ): Promise<{ wamid: string }> {
+    const payload: Record<string, unknown> = {
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: toE164,
+      type: 'interactive',
+      interactive: {
+        type: 'button',
+        body: { text: bodyText },
+        action: { buttons }
+      }
+    };
+    if (idempotencyKey) {
+      payload.biz_opaque_callback_data = idempotencyKey;
+    }
+    return this.postMessage(payload);
+  }
+
+  async sendText(toE164: string, text: string, idempotencyKey?: string): Promise<{ wamid: string }> {
+    if (text.length === 0 || text.length > MAX_PLAINTEXT_MESSAGE_LENGTH) {
+      throw new Error(
+        `Plain-text message length must be between 1 and ${MAX_PLAINTEXT_MESSAGE_LENGTH} characters (got ${text.length})`
+      );
+    }
+
+    const payload: Record<string, unknown> = {
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: toE164,
+      type: 'text',
+      text: {
+        preview_url: false,
+        body: text
+      }
+    };
+    if (idempotencyKey) {
+      payload.biz_opaque_callback_data = idempotencyKey;
+    }
+    return this.postMessage(payload);
+  }
+
+  async getPhoneNumberQualityRating(): Promise<string> {
+    const url = `${this.baseUrl}/${this.apiVersion}/${this.phoneNumberId}?fields=quality_rating`;
+    const response = await this.fetchImpl(url, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${this.systemUserToken}`
+      }
+    });
+
+    if (!response.ok) {
+      await this.throwMetaApiError(response);
+    }
+
+    const data = (await response.json()) as MetaQualityRatingResponse;
+    return data.quality_rating ?? 'UNKNOWN';
+  }
+
+  private async postMessage(body: Record<string, unknown>): Promise<{ wamid: string }> {
+    const url = `${this.baseUrl}/${this.apiVersion}/${this.phoneNumberId}/messages`;
+    const response = await this.fetchImpl(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.systemUserToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(body)
+    });
+
+    if (!response.ok) {
+      await this.throwMetaApiError(response);
+    }
+
+    const data = (await response.json()) as MetaMessageResponse;
+    const wamid = data.messages?.[0]?.id;
+    if (!wamid) {
+      throw new Error('Meta Cloud API response did not include messages[0].id (wamid)');
+    }
+    return { wamid };
+  }
+
+  private async throwMetaApiError(response: Response): Promise<never> {
+    let errorBody: { error?: { code?: number; message?: string; fbtrace_id?: string } } | undefined;
+    try {
+      errorBody = (await response.json()) as typeof errorBody;
+    } catch {
+      // Ignore non-JSON error bodies
+    }
+
+    const code = errorBody?.error?.code ?? response.status;
+    const message = errorBody?.error?.message ?? `Meta Cloud API request failed with status ${response.status}`;
+    const fbtraceId = errorBody?.error?.fbtrace_id;
+
+    throw new MetaApiError({
+      status: response.status,
+      code,
+      message,
+      fbtraceId
+    });
   }
 }
 

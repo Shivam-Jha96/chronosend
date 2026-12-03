@@ -2,6 +2,14 @@ import { initializeAdapters } from './registry.js';
 import { dbService, LeaseReaperFallbackLoop, LEASE_REAPER_ADVISORY_LOCK_KEY } from '@scheduler/database';
 import { Logger } from '@scheduler/logger';
 
+export { HybridLifecycleEngine } from './hybrid-lifecycle.engine.js';
+export type {
+  HybridLifecycleEngineDeps,
+  FallbackOrExpiryResult,
+  EngineTickResult
+} from './hybrid-lifecycle.engine.js';
+export { DeliveryWorkerProcessor, workerProcessor } from './worker.processor.js';
+
 const logger = new Logger('WorkerBootstrap');
 
 export async function startWorker(): Promise<{ fallbackReaper: LeaseReaperFallbackLoop | null }> {

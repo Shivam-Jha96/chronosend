@@ -27,4 +27,11 @@ export class DeliveryWorkerProcessor {
   }
 }
 
+export { HybridLifecycleEngine } from './hybrid-lifecycle.engine.js';
+export type {
+  HybridLifecycleEngineDeps,
+  FallbackOrExpiryResult,
+  EngineTickResult
+} from './hybrid-lifecycle.engine.js';
+
 export const workerProcessor = new DeliveryWorkerProcessor();

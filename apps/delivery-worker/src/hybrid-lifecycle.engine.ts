@@ -1,0 +1,424 @@
+import { Pool } from 'pg';
+import {
+  claimDueNotifications,
+  claimDueDispatchCards,
+  claimDueEscalations,
+  expireUnconfirmedPersonalOnly,
+  listCasEligibleFallbackCandidates,
+  claimBotRelayCasLease,
+  completeBotRelayAndShred,
+  recordBotRelayFailure,
+  isGlobalCircuitBreakerActive,
+  LeaseReaperFallbackLoop
+} from '@scheduler/database';
+import {
+  KmsEnvelopeService,
+  AppDekKeyRing,
+  OpenedByteaEnvelope,
+  zeroizeBuffer
+} from '@scheduler/crypto';
+import {
+  WhatsAppCloudApiAdapter,
+  MetaApiError,
+  buildHybridNotifyAliceTemplate,
+  buildHybridDispatchCardTemplate,
+  buildHybridEscalationTemplate,
+  buildScheduledRelayTemplate
+} from '@scheduler/adapter-whatsapp-cloud-api';
+import { Logger } from '@scheduler/logger';
+
+export interface HybridLifecycleEngineDeps {
+  pool: Pool;
+  adapter: Pick<WhatsAppCloudApiAdapter, 'sendTemplate'>;
+  kmsEnvelope: KmsEnvelopeService;
+  appDek: AppDekKeyRing;
+  workerId: string;
+  batchSize?: number;
+  logger?: Logger;
+  onZeroize?: (env: OpenedByteaEnvelope) => void;
+  enableLeaseReaperFallback?: boolean;
+  leaseReaperIntervalMs?: number;
+}
+
+export interface FallbackOrExpiryResult {
+  expired: number;
+  dispatched: number;
+  failed: number;
+  circuitBreakerHalted: boolean;
+}
+
+export interface EngineTickResult {
+  notified: number;
+  dispatchedCards: number;
+  escalated: number;
+  fallback: FallbackOrExpiryResult;
+}
+
+function formatClockTime(date: Date | string, timeZone: string): string {
+  const d = date instanceof Date ? date : new Date(date);
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: timeZone || 'UTC',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true
+    }).format(d);
+  } catch {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: 'UTC',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true
+    }).format(d);
+  }
+}
+
+function extractFirstName(fullName: string): string {
+  const trimmed = fullName.trim();
+  if (!trimmed) return 'Someone';
+  return trimmed.split(/\s+/)[0] || trimmed;
+}
+
+export class HybridLifecycleEngine {
+  private readonly pool: Pool;
+  private readonly adapter: Pick<WhatsAppCloudApiAdapter, 'sendTemplate'>;
+  private readonly kmsEnvelope: KmsEnvelopeService;
+  private readonly appDek: AppDekKeyRing;
+  private readonly workerId: string;
+  private readonly batchSize: number;
+  private readonly logger: Logger;
+  private readonly onZeroize?: (env: OpenedByteaEnvelope) => void;
+  private readonly enableLeaseReaperFallback: boolean;
+  private readonly leaseReaperIntervalMs: number;
+
+  private timer: NodeJS.Timeout | null = null;
+  private running = false;
+  private ticking = false;
+  private reaperLoop: LeaseReaperFallbackLoop | null = null;
+
+  constructor(deps: HybridLifecycleEngineDeps) {
+    this.pool = deps.pool;
+    this.adapter = deps.adapter;
+    this.kmsEnvelope = deps.kmsEnvelope;
+    this.appDek = deps.appDek;
+    this.workerId = deps.workerId;
+    this.batchSize = deps.batchSize ?? 25;
+    this.logger = deps.logger ?? new Logger('HybridLifecycleEngine');
+    this.onZeroize = deps.onZeroize;
+    this.enableLeaseReaperFallback = deps.enableLeaseReaperFallback ?? false;
+    this.leaseReaperIntervalMs = deps.leaseReaperIntervalMs ?? 10_000;
+  }
+
+  private zeroizeEnvelopes(envelopes: Array<OpenedByteaEnvelope | null | undefined>): void {
+    for (const env of envelopes) {
+      if (env) {
+        const buf = Buffer.from(env.plaintext, 'utf8');
+        zeroizeBuffer(buf);
+        this.onZeroize?.(env);
+      }
+    }
+  }
+
+  /**
+   * Stage 2 (T-10m): Claim due notifications and send `hybrid_notify_alice_v1` to sender.
+   */
+  public async processDueNotifications(batchSize = this.batchSize): Promise<number> {
+    const rows = await claimDueNotifications(this.pool, batchSize);
+    let sent = 0;
+
+    for (const row of rows) {
+      let senderPhoneEnv: OpenedByteaEnvelope | null = null;
+      let recipientNameEnv: OpenedByteaEnvelope | null = null;
+      let bodyEnv: OpenedByteaEnvelope | null = null;
+
+      try {
+        senderPhoneEnv = this.appDek.decryptProfileField(row.sender_phone_encrypted);
+        recipientNameEnv = this.appDek.decryptProfileField(row.recipient_name_encrypted);
+        bodyEnv = await this.kmsEnvelope.decryptMessage(
+          row.message_content_encrypted,
+          row.dek_encrypted,
+          row.kms_key_id
+        );
+
+        const senderPhone = senderPhoneEnv.plaintext;
+        const recipientName = recipientNameEnv.plaintext;
+        const messageText = bodyEnv.plaintext;
+        const clockTime = formatClockTime(row.scheduled_at, row.sender_timezone);
+
+        const template = buildHybridNotifyAliceTemplate({
+          recipient: recipientName,
+          messageText,
+          clockTime,
+          jobId: row.id
+        });
+
+        await this.adapter.sendTemplate(senderPhone, template, `${row.idempotency_key}:notify`);
+        sent++;
+      } catch (err) {
+        this.logger.error(`Stage 2 notification failed for message ${row.id}`, err as Error);
+      } finally {
+        this.zeroizeEnvelopes([senderPhoneEnv, recipientNameEnv, bodyEnv]);
+      }
+    }
+
+    return sent;
+  }
+
+  /**
+   * Stage 3 (T0): Claim due dispatch cards and send `hybrid_dispatch_card_v1` to sender.
+   */
+  public async processDueDispatchCards(batchSize = this.batchSize): Promise<number> {
+    const rows = await claimDueDispatchCards(this.pool, batchSize);
+    let sent = 0;
+
+    for (const row of rows) {
+      let senderPhoneEnv: OpenedByteaEnvelope | null = null;
+      let recipientPhoneEnv: OpenedByteaEnvelope | null = null;
+      let recipientNameEnv: OpenedByteaEnvelope | null = null;
+      let bodyEnv: OpenedByteaEnvelope | null = null;
+
+      try {
+        senderPhoneEnv = this.appDek.decryptProfileField(row.sender_phone_encrypted);
+        recipientPhoneEnv = this.appDek.decryptProfileField(row.recipient_phone_encrypted);
+        recipientNameEnv = this.appDek.decryptProfileField(row.recipient_name_encrypted);
+        bodyEnv = await this.kmsEnvelope.decryptMessage(
+          row.message_content_encrypted,
+          row.dek_encrypted,
+          row.kms_key_id
+        );
+
+        const senderPhone = senderPhoneEnv.plaintext;
+        const recipientPhone = recipientPhoneEnv.plaintext;
+        const recipientName = recipientNameEnv.plaintext;
+        const plaintext = bodyEnv.plaintext;
+        const clockTime = formatClockTime(row.scheduled_at, row.sender_timezone);
+
+        const template = buildHybridDispatchCardTemplate({
+          recipient: recipientName,
+          clockTime,
+          recipientE164: recipientPhone,
+          plaintext,
+          jobId: row.id
+        });
+
+        await this.adapter.sendTemplate(senderPhone, template, `${row.idempotency_key}:dispatch`);
+        sent++;
+      } catch (err) {
+        this.logger.error(`Stage 3 dispatch card failed for message ${row.id}`, err as Error);
+      } finally {
+        this.zeroizeEnvelopes([senderPhoneEnv, recipientPhoneEnv, recipientNameEnv, bodyEnv]);
+      }
+    }
+
+    return sent;
+  }
+
+  /**
+   * Stage 4 (T+3m): Claim due escalations (single-send guard) and send `hybrid_escalation_v1` to sender.
+   */
+  public async processDueEscalations(batchSize = this.batchSize): Promise<number> {
+    const rows = await claimDueEscalations(this.pool, batchSize);
+    let sent = 0;
+
+    for (const row of rows) {
+      let senderPhoneEnv: OpenedByteaEnvelope | null = null;
+      let recipientPhoneEnv: OpenedByteaEnvelope | null = null;
+      let recipientNameEnv: OpenedByteaEnvelope | null = null;
+      let bodyEnv: OpenedByteaEnvelope | null = null;
+
+      try {
+        senderPhoneEnv = this.appDek.decryptProfileField(row.sender_phone_encrypted);
+        recipientPhoneEnv = this.appDek.decryptProfileField(row.recipient_phone_encrypted);
+        recipientNameEnv = this.appDek.decryptProfileField(row.recipient_name_encrypted);
+        bodyEnv = await this.kmsEnvelope.decryptMessage(
+          row.message_content_encrypted,
+          row.dek_encrypted,
+          row.kms_key_id
+        );
+
+        const senderPhone = senderPhoneEnv.plaintext;
+        const recipientPhone = recipientPhoneEnv.plaintext;
+        const recipientName = recipientNameEnv.plaintext;
+        const plaintext = bodyEnv.plaintext;
+        const clockTime = formatClockTime(row.scheduled_at, row.sender_timezone);
+
+        const template = buildHybridEscalationTemplate({
+          recipient: recipientName,
+          clockTime,
+          recipientE164: recipientPhone,
+          plaintext,
+          jobId: row.id
+        });
+
+        await this.adapter.sendTemplate(senderPhone, template, `${row.idempotency_key}:escalate`);
+        sent++;
+      } catch (err) {
+        this.logger.error(`Stage 4 escalation failed for message ${row.id}`, err as Error);
+      } finally {
+        this.zeroizeEnvelopes([senderPhoneEnv, recipientPhoneEnv, recipientNameEnv, bodyEnv]);
+      }
+    }
+
+    return sent;
+  }
+
+  /**
+   * Stage 5 (T+10m): Expire Personal-Only jobs, check Circuit Breaker, and execute CAS-leased Bot Relay + Crypto-Shredding.
+   */
+  public async processDueFallbackOrExpiry(batchSize = this.batchSize): Promise<FallbackOrExpiryResult> {
+    const expiredRows = await expireUnconfirmedPersonalOnly(this.pool, batchSize);
+    const expired = expiredRows.length;
+
+    const circuitBreakerActive = await isGlobalCircuitBreakerActive(this.pool);
+    if (circuitBreakerActive) {
+      this.logger.warn('Global circuit breaker active; halting Bot Relay fallback dispatch');
+      return {
+        expired,
+        dispatched: 0,
+        failed: 0,
+        circuitBreakerHalted: true
+      };
+    }
+
+    const candidates = await listCasEligibleFallbackCandidates(this.pool, batchSize);
+    let dispatched = 0;
+    let failed = 0;
+
+    for (const candidate of candidates) {
+      const claimed = await claimBotRelayCasLease(this.pool, {
+        messageId: candidate.id,
+        expectedVersion: candidate.version,
+        workerId: this.workerId
+      });
+
+      if (!claimed) {
+        continue;
+      }
+
+      let senderNameEnv: OpenedByteaEnvelope | null = null;
+      let senderPhoneEnv: OpenedByteaEnvelope | null = null;
+      let recipientPhoneEnv: OpenedByteaEnvelope | null = null;
+      let bodyEnv: OpenedByteaEnvelope | null = null;
+
+      try {
+        senderNameEnv = this.appDek.decryptProfileField(claimed.sender_name_encrypted);
+        senderPhoneEnv = this.appDek.decryptProfileField(claimed.sender_phone_encrypted);
+        recipientPhoneEnv = this.appDek.decryptProfileField(claimed.recipient_phone_encrypted);
+        bodyEnv = await this.kmsEnvelope.decryptMessage(
+          claimed.message_content_encrypted,
+          claimed.dek_encrypted,
+          claimed.kms_key_id
+        );
+
+        const senderName = senderNameEnv.plaintext;
+        const senderPhone = senderPhoneEnv.plaintext;
+        const recipientPhone = recipientPhoneEnv.plaintext;
+        const messageBody = bodyEnv.plaintext;
+        const senderFirstName = extractFirstName(senderName);
+
+        const template = buildScheduledRelayTemplate({
+          senderName,
+          senderE164: senderPhone,
+          plaintext: messageBody,
+          senderFirstName,
+          jobId: claimed.id
+        });
+
+        const receipt = await this.adapter.sendTemplate(
+          recipientPhone,
+          template,
+          claimed.idempotency_key
+        );
+
+        await completeBotRelayAndShred(this.pool, {
+          messageId: claimed.id,
+          workerId: this.workerId,
+          metaMessageId: receipt.wamid
+        });
+
+        dispatched++;
+      } catch (err) {
+        failed++;
+        const isMetaErr = err instanceof MetaApiError;
+        const errorCode = isMetaErr
+          ? String(err.code || err.status)
+          : 'BOT_RELAY_ERROR';
+        const errorMessage = err instanceof Error ? err.message : String(err);
+        const fbtraceId = isMetaErr ? err.fbtraceId : undefined;
+        const permanent = isMetaErr ? err.status >= 400 && err.status < 500 && err.status !== 429 : false;
+
+        await recordBotRelayFailure(this.pool, {
+          messageId: claimed.id,
+          workerId: this.workerId,
+          errorCode,
+          errorMessage,
+          fbtraceId,
+          permanent
+        });
+      } finally {
+        this.zeroizeEnvelopes([senderNameEnv, senderPhoneEnv, recipientPhoneEnv, bodyEnv]);
+      }
+    }
+
+    return {
+      expired,
+      dispatched,
+      failed,
+      circuitBreakerHalted: false
+    };
+  }
+
+  public async tick(): Promise<EngineTickResult> {
+    const notified = await this.processDueNotifications();
+    const dispatchedCards = await this.processDueDispatchCards();
+    const escalated = await this.processDueEscalations();
+    const fallback = await this.processDueFallbackOrExpiry();
+
+    return {
+      notified,
+      dispatchedCards,
+      escalated,
+      fallback
+    };
+  }
+
+  public start(pollIntervalMs = 2000): void {
+    if (this.running) return;
+    this.running = true;
+
+    if (this.enableLeaseReaperFallback && !this.reaperLoop) {
+      this.reaperLoop = new LeaseReaperFallbackLoop(
+        this.pool,
+        this.leaseReaperIntervalMs,
+        (err: unknown) => {
+          this.logger.error('Advisory-lock fallback lease reaper tick failed', err as Error);
+        }
+      );
+      this.reaperLoop.start();
+    }
+
+    this.timer = setInterval(() => {
+      if (this.ticking) return;
+      this.ticking = true;
+      this.tick()
+        .catch((err) => {
+          this.logger.error('HybridLifecycleEngine tick failed', err as Error);
+        })
+        .finally(() => {
+          this.ticking = false;
+        });
+    }, pollIntervalMs);
+  }
+
+  public stop(): void {
+    this.running = false;
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+    if (this.reaperLoop) {
+      this.reaperLoop.stop();
+      this.reaperLoop = null;
+    }
+  }
+}
