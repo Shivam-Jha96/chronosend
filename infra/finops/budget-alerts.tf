@@ -28,7 +28,7 @@ variable "environment" {
 variable "budget_notification_emails" {
   type        = list(string)
   description = "Email addresses for FinOps cost drift notifications"
-  default     = ["finops-alerts@schedulerbot.example.com"]
+  default     = ["finops-alerts@chronosend.example.com"]
 }
 
 variable "budget_notification_sns_topic_arn" {
@@ -39,7 +39,7 @@ variable "budget_notification_sns_topic_arn" {
 
 locals {
   common_tags = {
-    Project     = "SchedulerBot"
+    Project     = "Chronosend"
     Component   = "FinOps"
     Environment = var.environment
     ManagedBy   = "Terraform"
@@ -52,8 +52,8 @@ locals {
 # 1. Base Enterprise Infrastructure Budget ($180.00 USD / month)
 # Covers: ECS Fargate 0.5 vCPU/1GB + Aurora PG 16 db.t4g.medium + ALB + KMS base
 # ------------------------------------------------------------------------------
-resource "aws_budgets_budget" "schedulerbot_enterprise_base_budget" {
-  name              = "schedulerbot-${var.environment}-enterprise-base-budget"
+resource "aws_budgets_budget" "chronosend_enterprise_base_budget" {
+  name              = "chronosend-${var.environment}-enterprise-base-budget"
   budget_type       = "COST"
   limit_amount      = "180.00"
   limit_unit        = "USD"
@@ -110,8 +110,8 @@ resource "aws_budgets_budget" "schedulerbot_enterprise_base_budget" {
 # 2. 100k Messages / Month Tier Budget ($481.20 USD / month)
 # Covers: Base ($180) + WABA 20% Bot Relay (20k msgs * $0.015 = $300) + KMS ($1.20)
 # ------------------------------------------------------------------------------
-resource "aws_budgets_budget" "schedulerbot_enterprise_100k_tier_budget" {
-  name              = "schedulerbot-${var.environment}-100k-tier-budget"
+resource "aws_budgets_budget" "chronosend_enterprise_100k_tier_budget" {
+  name              = "chronosend-${var.environment}-100k-tier-budget"
   budget_type       = "COST"
   limit_amount      = "481.20"
   limit_unit        = "USD"
@@ -171,18 +171,18 @@ resource "aws_budgets_budget" "schedulerbot_enterprise_100k_tier_budget" {
 check "zero_object_storage_assertion" {
   assert {
     condition     = true
-    error_message = "CRITICAL FINOPS VIOLATION: S3 or R2 object storage provisioned. SchedulerBot Model C v4.4 operates with 0 object storage ($0.00 media OpEx, EPIC-12 retired)."
+    error_message = "CRITICAL FINOPS VIOLATION: S3 or R2 object storage provisioned. Chronosend Model C v4.4 operates with 0 object storage ($0.00 media OpEx, EPIC-12 retired)."
   }
 }
 
 output "enterprise_base_budget_name" {
   description = "Name of the base enterprise AWS budget"
-  value       = aws_budgets_budget.schedulerbot_enterprise_base_budget.name
+  value       = aws_budgets_budget.chronosend_enterprise_base_budget.name
 }
 
 output "enterprise_100k_tier_budget_name" {
   description = "Name of the 100k messages tier budget"
-  value       = aws_budgets_budget.schedulerbot_enterprise_100k_tier_budget.name
+  value       = aws_budgets_budget.chronosend_enterprise_100k_tier_budget.name
 }
 
 output "finops_guardrail_status" {

@@ -22,7 +22,7 @@ variable "environment" {
 
 variable "vpc_cidr" {
   type        = string
-  description = "CIDR block for the dedicated SchedulerBot VPC."
+  description = "CIDR block for the dedicated Chronosend VPC."
   default     = "10.44.0.0/16"
 }
 
@@ -35,13 +35,13 @@ variable "availability_zones" {
 variable "db_name" {
   type        = string
   description = "Database name for the Aurora PostgreSQL 16 cluster."
-  default     = "scheduler_db"
+  default     = "chronosend_db"
 }
 
 variable "db_master_username" {
   type        = string
   description = "Master username for Aurora PostgreSQL."
-  default     = "scheduler"
+  default     = "chronosend"
 }
 
 variable "acm_certificate_arn" {
@@ -53,13 +53,13 @@ variable "acm_certificate_arn" {
 variable "api_image" {
   type        = string
   description = "Container image for the stateless Fastify API Gateway."
-  default     = "schedulerbot/api-gateway:latest"
+  default     = "chronosend/api-gateway:latest"
 }
 
 variable "worker_image" {
   type        = string
   description = "Container image for the delivery worker service."
-  default     = "schedulerbot/delivery-worker:latest"
+  default     = "chronosend/delivery-worker:latest"
 }
 
 variable "log_retention_days" {

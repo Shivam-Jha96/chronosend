@@ -1,7 +1,7 @@
 # AWS WAFv2 Ingress Protection with Rate Limiting (FR-NET-01)
 
 resource "aws_wafv2_web_acl" "ingress_waf" {
-  name        = "schedulerbot-ingress-waf"
+  name        = "chronosend-ingress-waf"
   description = "Regional WAF protecting WhatsApp Webhook Ingress and ALB"
   scope       = "REGIONAL"
 
@@ -96,12 +96,12 @@ resource "aws_wafv2_web_acl" "ingress_waf" {
 
   visibility_config {
     cloudwatch_metrics_enabled = true
-    metric_name                = "SchedulerBotWafMetric"
+    metric_name                = "ChronosendWafMetric"
     sampled_requests_enabled   = true
   }
 
   tags = {
-    Name = "schedulerbot-ingress-waf"
+    Name = "chronosend-ingress-waf"
   }
 }
 

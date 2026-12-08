@@ -50,8 +50,8 @@ TEMPLATE_FILE="$(dirname "$0")/config.yml.template"
 
 if [[ ! -f "${CONFIG_DIR}/config.yml" ]]; then
   if [[ -f "${TEMPLATE_FILE}" ]]; then
-    TUNNEL_ID="${TUNNEL_ID:-schedulerbot-vps-tunnel}"
-    TUNNEL_HOSTNAME="${TUNNEL_HOSTNAME:-api.schedulerbot.internal}"
+    TUNNEL_ID="${TUNNEL_ID:-chronosend-vps-tunnel}"
+    TUNNEL_HOSTNAME="${TUNNEL_HOSTNAME:-api.chronosend.internal}"
 
     sed -e "s/\${TUNNEL_ID}/${TUNNEL_ID}/g" \
         -e "s/\${TUNNEL_HOSTNAME}/${TUNNEL_HOSTNAME}/g" \

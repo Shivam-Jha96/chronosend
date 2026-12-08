@@ -2,8 +2,8 @@
 
 data "aws_caller_identity" "current" {}
 
-resource "aws_kms_key" "scheduler_dek" {
-  description             = "Customer Managed Key (CMK) for SchedulerBot Envelope Encryption"
+resource "aws_kms_key" "chronosend_dek" {
+  description             = "Customer Managed Key (CMK) for Chronosend Envelope Encryption"
   key_usage               = "ENCRYPT_DECRYPT"
   customer_master_key_spec = "SYMMETRIC_DEFAULT"
   enable_key_rotation     = true
@@ -11,7 +11,7 @@ resource "aws_kms_key" "scheduler_dek" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Id      = "schedulerbot-kms-policy"
+    Id      = "chronosend-kms-policy"
     Statement = [
       {
         Sid    = "EnableRootPermissions"
@@ -58,11 +58,11 @@ resource "aws_kms_key" "scheduler_dek" {
   })
 
   tags = {
-    Name = "schedulerbot-dek-cmk"
+    Name = "chronosend-dek-cmk"
   }
 }
 
-resource "aws_kms_alias" "scheduler_dek" {
-  name          = "alias/schedulerbot-dek"
-  target_key_id = aws_kms_key.scheduler_dek.key_id
+resource "aws_kms_alias" "chronosend_dek" {
+  name          = "alias/chronosend-dek"
+  target_key_id = aws_kms_key.chronosend_dek.key_id
 }

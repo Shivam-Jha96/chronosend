@@ -10,7 +10,7 @@ resource "aws_vpc_endpoint" "ssm" {
   private_dns_enabled = true
 
   tags = {
-    Name = "schedulerbot-ssm-endpoint"
+    Name = "chronosend-ssm-endpoint"
   }
 }
 
@@ -23,7 +23,7 @@ resource "aws_vpc_endpoint" "ssmmessages" {
   private_dns_enabled = true
 
   tags = {
-    Name = "schedulerbot-ssmmessages-endpoint"
+    Name = "chronosend-ssmmessages-endpoint"
   }
 }
 
@@ -36,7 +36,7 @@ resource "aws_vpc_endpoint" "ec2messages" {
   private_dns_enabled = true
 
   tags = {
-    Name = "schedulerbot-ec2messages-endpoint"
+    Name = "chronosend-ec2messages-endpoint"
   }
 }
 
@@ -49,7 +49,7 @@ resource "aws_vpc_endpoint" "kms" {
   private_dns_enabled = true
 
   tags = {
-    Name = "schedulerbot-kms-endpoint"
+    Name = "chronosend-kms-endpoint"
   }
 }
 
@@ -69,12 +69,12 @@ resource "aws_ssm_document" "session_preferences" {
       s3EncryptionEnabled         = false
       cloudWatchLogGroupName      = aws_cloudwatch_log_group.ssm_sessions.name
       cloudWatchEncryptionEnabled = true
-      kmsKeyId                    = aws_kms_key.scheduler_dek.arn
+      kmsKeyId                    = aws_kms_key.chronosend_dek.arn
       runAsEnabled                = false
     }
   })
 
   tags = {
-    Name = "schedulerbot-ssm-session-preferences"
+    Name = "chronosend-ssm-session-preferences"
   }
 }

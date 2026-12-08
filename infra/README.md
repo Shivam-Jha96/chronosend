@@ -17,13 +17,13 @@ infra/
 │   │   ├── cloudflared.service  # Hardened systemd unit (ProtectSystem=strict, PrivateTmp=yes)
 │   │   └── setup-tunnel.sh      # Redundant tunnel deployment script (cloudflared-1, cloudflared-2)
 │   ├── tailscale/               # Bastion-Free Administration via WireGuard CGNAT (100.x.y.z)
-│   │   ├── setup-tailscale.sh   # Machine enrollment (--ssh, --advertise-tags=tag:scheduler-prod)
+│   │   ├── setup-tailscale.sh   # Machine enrollment (--ssh, --advertise-tags=tag:chronosend-prod)
 │   │   └── acl.json             # Tailscale ACL with Corporate SSO + WebAuthn FIDO2 MFA
 │   ├── hardening/               # OS Hardening & Zero Public Ports (FR-NET-01, FR-NET-02)
 │   │   ├── ufw-rules.sh         # UFW default deny incoming; allow 22 & 5432 strictly on tailscale0
 │   │   └── sysctl-security.conf # Linux kernel hardening (SYN cookies, rp_filter, disable ICMP redirects)
 │   ├── postgres/                # PostgreSQL 16 + pg_cron >= 1.5 + pgBackRest Provisioning
-│   │   ├── postgresql.conf      # shared_preload_libraries='pg_cron', cron.database_name='scheduler_db'
+│   │   ├── postgresql.conf      # shared_preload_libraries='pg_cron', cron.database_name='chronosend_db'
 │   │   ├── pgbackrest.conf      # Automated local backup stanza with AES-256-CBC and 0 S3/R2 OpEx
 │   │   └── install-pg16-cron.sh # Automated PG 16 + pg_cron installer with advisory lock fallback
 │   └── logging/                 # Tier-3 30-Day Ephemeral Retention (BR-05)
@@ -36,7 +36,7 @@ infra/
 │   ├── outputs.tf               # Ingress URLs, KMS key ARN/alias, RDS endpoint, SG IDs
 │   ├── vpc.tf                   # Multi-AZ VPC: 2x public (ALB), 2x private app (ECS), 2x isolated DB
 │   ├── security_groups.tf       # ALB SG (443 only), ECS App SG (ALB only), RDS DB SG (ECS only)
-│   ├── kms.tf                   # Customer Managed Key (alias/schedulerbot-dek) + key rotation
+│   ├── kms.tf                   # Customer Managed Key (alias/chronosend-dek) + key rotation
 │   ├── alb.tf                   # Internet-facing ALB with TLS 1.3 & /webhooks/whatsapp routing
 │   ├── waf.tf                   # Regional WAFv2 WebACL with rate limiting on /webhooks/whatsapp
 │   ├── ecs.tf                   # ECS Fargate Cluster, Task Definitions (API & Worker), IAM roles
@@ -99,12 +99,12 @@ bash infra/verification/verify-zero-ports.sh --target <PUBLIC_IP> --tailscale-ip
 bash infra/verification/probe-latency.sh --dry-run
 
 # In Production
-bash infra/verification/probe-latency.sh --ingress-url https://schedulerbot.example.com/health
+bash infra/verification/probe-latency.sh --ingress-url https://chronosend.example.com/health
 ```
 
 ### 3.5 PostgreSQL 16 pg_cron & Bounded Lease Reaper Verification
 ```bash
-psql -U scheduler -d scheduler_db -f infra/verification/test-pg-cron-10s.sql
+psql -U chronosend -d chronosend_db -f infra/verification/test-pg-cron-10s.sql
 ```
 
 ---

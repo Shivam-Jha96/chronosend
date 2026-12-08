@@ -1,7 +1,7 @@
 # ECS Fargate Cluster, Task Definitions, and Services (FR-NET-01, FR-NET-02)
 
-resource "aws_ecs_cluster" "scheduler" {
-  name = "schedulerbot-cluster"
+resource "aws_ecs_cluster" "chronosend" {
+  name = "chronosend-cluster"
 
   setting {
     name  = "containerInsights"
@@ -9,13 +9,13 @@ resource "aws_ecs_cluster" "scheduler" {
   }
 
   tags = {
-    Name = "schedulerbot-cluster"
+    Name = "chronosend-cluster"
   }
 }
 
 # IAM Execution Role for Fargate task pulling and logging
 resource "aws_iam_role" "ecs_execution_role" {
-  name = "schedulerbot-ecs-execution-role"
+  name = "chronosend-ecs-execution-role"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -31,7 +31,7 @@ resource "aws_iam_role" "ecs_execution_role" {
   })
 
   tags = {
-    Name = "schedulerbot-ecs-execution-role"
+    Name = "chronosend-ecs-execution-role"
   }
 }
 
@@ -42,7 +42,7 @@ resource "aws_iam_role_policy_attachment" "ecs_execution_standard" {
 
 # IAM Policy for Execution Role to decrypt secrets with KMS
 resource "aws_iam_policy" "ecs_execution_kms" {
-  name        = "schedulerbot-execution-kms-policy"
+  name        = "chronosend-execution-kms-policy"
   description = "Allows ECS Execution Role to access KMS key and Secrets Manager"
 
   policy = jsonencode({
@@ -54,7 +54,7 @@ resource "aws_iam_policy" "ecs_execution_kms" {
           "kms:Decrypt",
           "kms:GenerateDataKey"
         ]
-        Resource = [aws_kms_key.scheduler_dek.arn]
+        Resource = [aws_kms_key.chronosend_dek.arn]
       },
       {
         Effect = "Allow"
@@ -74,7 +74,7 @@ resource "aws_iam_role_policy_attachment" "ecs_execution_kms_attach" {
 
 # IAM Task Role for application containers (KMS Envelope Crypto and ECS Exec)
 resource "aws_iam_role" "ecs_task_role" {
-  name = "schedulerbot-ecs-task-role"
+  name = "chronosend-ecs-task-role"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -90,13 +90,13 @@ resource "aws_iam_role" "ecs_task_role" {
   })
 
   tags = {
-    Name = "schedulerbot-ecs-task-role"
+    Name = "chronosend-ecs-task-role"
   }
 }
 
 # Task Role Policy: KMS Envelope Encryption (EPIC-13) and SSM Session Manager Exec (FR-NET-02)
 resource "aws_iam_policy" "ecs_task_policy" {
-  name        = "schedulerbot-ecs-task-policy"
+  name        = "chronosend-ecs-task-policy"
   description = "Permissions for ECS tasks: KMS envelope encryption and SSM Exec"
 
   policy = jsonencode({
@@ -111,7 +111,7 @@ resource "aws_iam_policy" "ecs_task_policy" {
           "kms:Encrypt",
           "kms:DescribeKey"
         ]
-        Resource = [aws_kms_key.scheduler_dek.arn]
+        Resource = [aws_kms_key.chronosend_dek.arn]
       },
       {
         Sid    = "ECSExecSSMMessages"
@@ -135,7 +135,7 @@ resource "aws_iam_role_policy_attachment" "ecs_task_policy_attach" {
 
 # 1. API Gateway Task Definition
 resource "aws_ecs_task_definition" "api_gateway" {
-  family                   = "schedulerbot-api-gateway"
+  family                   = "chronosend-api-gateway"
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
   cpu                      = "512"
@@ -161,7 +161,7 @@ resource "aws_ecs_task_definition" "api_gateway" {
         { name = "NODE_ENV", value = var.environment },
         { name = "PORT", value = "3000" },
         { name = "META_GRAPH_API_VERSION", value = "v22.0" },
-        { name = "KMS_KEY_ID", value = "alias/schedulerbot-dek" },
+        { name = "KMS_KEY_ID", value = "alias/chronosend-dek" },
         { name = "DATABASE_URL", value = "postgresql://${var.db_master_username}@${aws_rds_cluster.postgres16.endpoint}:5432/${var.db_name}?sslmode=require" }
       ]
 
@@ -177,13 +177,13 @@ resource "aws_ecs_task_definition" "api_gateway" {
   ])
 
   tags = {
-    Name = "schedulerbot-api-gateway-task"
+    Name = "chronosend-api-gateway-task"
   }
 }
 
 # 2. Delivery Worker Task Definition
 resource "aws_ecs_task_definition" "delivery_worker" {
-  family                   = "schedulerbot-delivery-worker"
+  family                   = "chronosend-delivery-worker"
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
   cpu                      = "512"
@@ -200,7 +200,7 @@ resource "aws_ecs_task_definition" "delivery_worker" {
       environment = [
         { name = "NODE_ENV", value = var.environment },
         { name = "META_GRAPH_API_VERSION", value = "v22.0" },
-        { name = "KMS_KEY_ID", value = "alias/schedulerbot-dek" },
+        { name = "KMS_KEY_ID", value = "alias/chronosend-dek" },
         { name = "DATABASE_URL", value = "postgresql://${var.db_master_username}@${aws_rds_cluster.postgres16.endpoint}:5432/${var.db_name}?sslmode=require" }
       ]
 
@@ -216,14 +216,14 @@ resource "aws_ecs_task_definition" "delivery_worker" {
   ])
 
   tags = {
-    Name = "schedulerbot-delivery-worker-task"
+    Name = "chronosend-delivery-worker-task"
   }
 }
 
 # 3. API Gateway Service (Private subnets, behind ALB, no public IP)
 resource "aws_ecs_service" "api_gateway" {
-  name                   = "schedulerbot-api-gateway"
-  cluster                = aws_ecs_cluster.scheduler.id
+  name                   = "chronosend-api-gateway"
+  cluster                = aws_ecs_cluster.chronosend.id
   task_definition        = aws_ecs_task_definition.api_gateway.arn
   desired_count          = 2
   launch_type            = "FARGATE"
@@ -242,14 +242,14 @@ resource "aws_ecs_service" "api_gateway" {
   }
 
   tags = {
-    Name = "schedulerbot-api-gateway-service"
+    Name = "chronosend-api-gateway-service"
   }
 }
 
 # 4. Delivery Worker Service (Private subnets, background worker, no public IP)
 resource "aws_ecs_service" "delivery_worker" {
-  name                   = "schedulerbot-delivery-worker"
-  cluster                = aws_ecs_cluster.scheduler.id
+  name                   = "chronosend-delivery-worker"
+  cluster                = aws_ecs_cluster.chronosend.id
   task_definition        = aws_ecs_task_definition.delivery_worker.arn
   desired_count          = 2
   launch_type            = "FARGATE"
@@ -262,6 +262,6 @@ resource "aws_ecs_service" "delivery_worker" {
   }
 
   tags = {
-    Name = "schedulerbot-delivery-worker-service"
+    Name = "chronosend-delivery-worker-service"
   }
 }
