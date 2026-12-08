@@ -3,19 +3,19 @@ import {
   computePhoneBlindIndex,
   type AppDekKeyRing,
   type KmsEnvelopeService,
-} from '@scheduler/crypto';
+} from '@chronosend/crypto';
 import {
   createScheduledMessage,
   getConsentState,
   upsertConversationState,
   type UserRow,
-} from '@scheduler/database';
+} from '@chronosend/database';
 import {
   buildConfirmationButtons,
   buildWaMeLink,
   formatMaskedPhone,
   type WhatsAppCloudApiAdapter,
-} from '@scheduler/adapter-whatsapp-cloud-api';
+} from '@chronosend/adapter-whatsapp-cloud-api';
 import {
   checkSenderQuotasAndSpam,
   validatePlainTextAndMedia,

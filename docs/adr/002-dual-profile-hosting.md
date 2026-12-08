@@ -8,7 +8,7 @@
 
 ## 1. Context
 
-SchedulerBot requires a production hosting topology that balances:
+Chronosend requires a production hosting topology that balances:
 1. **Lean operational cost** during early rollout and steady-state workloads.
 2. **Zero-Trust ingress** (no exposed public database or worker ports; all Meta Cloud API v22.0 webhooks and admin endpoints terminated behind authenticated tunnels or managed load balancers).
 3. **Rapid failover / scale-out** to managed AWS infrastructure if single-node VPS capacity, compliance, or availability SLAs require horizontal scaling.
@@ -27,7 +27,7 @@ We ratify a **Dual-Profile Zero-Trust Ingress** hosting architecture:
 2. **Failover / Scale-Out Profile — AWS ECS Fargate + Aurora PostgreSQL 16**:
    - Stateless `api` and `worker` containers deployed on **AWS ECS Fargate** behind an Application Load Balancer (ALB) with AWS WAF.
    - Persistent state backed by **Amazon Aurora PostgreSQL 16** (Multi-AZ) and **ElastiCache Redis**.
-   - Secrets managed via **AWS Secrets Manager** and **AWS KMS** (`alias/schedulerbot-dek`), matching the canonical KMS contract.
+   - Secrets managed via **AWS Secrets Manager** and **AWS KMS** (`alias/chronosend-dek`), matching the canonical KMS contract.
 
 ---
 

@@ -1,7 +1,7 @@
 # Outputs for Enterprise AWS Terraform Profile
 
 output "vpc_id" {
-  description = "The ID of the SchedulerBot VPC"
+  description = "The ID of the Chronosend VPC"
   value       = aws_vpc.main.id
 }
 
@@ -17,12 +17,12 @@ output "webhook_ingress_url" {
 
 output "kms_key_arn" {
   description = "ARN of the Customer Managed Key (CMK) for envelope encryption"
-  value       = aws_kms_key.scheduler_dek.arn
+  value       = aws_kms_key.chronosend_dek.arn
 }
 
 output "kms_key_alias" {
   description = "Alias name for the Customer Managed Key"
-  value       = aws_kms_alias.scheduler_dek.name
+  value       = aws_kms_alias.chronosend_dek.name
 }
 
 output "rds_cluster_endpoint" {

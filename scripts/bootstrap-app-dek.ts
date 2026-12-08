@@ -3,10 +3,10 @@
  * Key Management Bootstrap Utility (EPIC-13 / EP13-T1 / #35)
  *
  * Generates a fresh 256-bit APP_DEK and 64-hex PHONE_PEPPER for local dev,
- * Modal/local MockAPI KMS, or AWS KMS CMK (`alias/schedulerbot-dek`).
+ * Modal/local MockAPI KMS, or AWS KMS CMK (`alias/chronosend-dek`).
  *
  * Usage:
- *   npx tsx scripts/bootstrap-app-dek.ts [--mode=local|mock|aws] [--kms-key-id=alias/schedulerbot-dek] [--kms-url=http://localhost:8080] [--version=1]
+ *   npx tsx scripts/bootstrap-app-dek.ts [--mode=local|mock|aws] [--kms-key-id=alias/chronosend-dek] [--kms-url=http://localhost:8080] [--version=1]
  */
 import crypto from 'node:crypto';
 import {
@@ -26,7 +26,7 @@ interface CliOptions {
 function parseArgs(argv: string[]): CliOptions {
   const opts: CliOptions = {
     mode: 'local',
-    kmsKeyId: process.env.KMS_KEY_ID ?? 'alias/schedulerbot-dek',
+    kmsKeyId: process.env.KMS_KEY_ID ?? 'alias/chronosend-dek',
     kmsUrl: process.env.KMS_ENDPOINT_URL ?? process.env.MOCK_API_BASE_URL ?? 'http://localhost:8080',
     version: 1
   };
@@ -65,7 +65,7 @@ async function main(): Promise<void> {
     });
 
     const lines = [
-      `# SchedulerBot Model C v4.4 HYBRID — Bootstrapped Key Material (mode=${opts.mode})`,
+      `# Chronosend Model C v4.4 HYBRID — Bootstrapped Key Material (mode=${opts.mode})`,
       `# Store APP_DEK_CIPHERTEXT and PHONE_PEPPER in AWS Secrets Manager / SSM Parameter Store.`,
       `KMS_KEY_ID=${kmsKeyId}`,
       `PHONE_PEPPER=${phonePepper}`,

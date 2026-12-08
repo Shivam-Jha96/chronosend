@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import os from 'node:os';
-import { loadConfig, type AppConfig } from '@scheduler/config';
+import { loadConfig, type AppConfig } from '@chronosend/config';
 import {
   AppDekKeyRing,
   AwsKmsProvider,
@@ -8,14 +8,14 @@ import {
   KmsEnvelopeService,
   LocalDevKmsProvider,
   type KmsProvider,
-} from '@scheduler/crypto';
+} from '@chronosend/crypto';
 import {
   dbService,
   LeaseReaperFallbackLoop,
   LEASE_REAPER_ADVISORY_LOCK_KEY,
-} from '@scheduler/database';
-import { WhatsAppCloudApiAdapter } from '@scheduler/adapter-whatsapp-cloud-api';
-import { Logger } from '@scheduler/logger';
+} from '@chronosend/database';
+import { WhatsAppCloudApiAdapter } from '@chronosend/adapter-whatsapp-cloud-api';
+import { Logger } from '@chronosend/logger';
 import { initializeAdapters } from './registry.js';
 import { HybridLifecycleEngine } from './hybrid-lifecycle.engine.js';
 
@@ -38,7 +38,7 @@ export function resolveWorkerAppDek(config: AppConfig): AppDekKeyRing {
   }
   const devDek = crypto
     .createHash('sha256')
-    .update('schedulerbot-local-dev-app-dek-v1')
+    .update('chronosend-local-dev-app-dek-v1')
     .digest();
   return new AppDekKeyRing({ 1: devDek }, 1);
 }

@@ -7,13 +7,13 @@
 #  - OpenSSH over Tailscale enabled (--ssh)
 #  - Route acceptance disabled (--accept-routes=false)
 #  - External inbound shields active (--shields-up=false)
-#  - Production tag advertised (--advertise-tags=tag:scheduler-prod)
+#  - Production tag advertised (--advertise-tags=tag:chronosend-prod)
 #  - OpenSSH & PostgreSQL listeners bound strictly to 127.0.0.1 + tailscale0 IP
 # ==============================================================================
 
 set -euo pipefail
 
-TAILSCALE_TAG="tag:scheduler-prod"
+TAILSCALE_TAG="tag:chronosend-prod"
 AUTH_KEY="${TAILSCALE_AUTHKEY:-}"
 SSHD_CONFIG="/etc/ssh/sshd_config"
 PG_CONF_DIR="/etc/postgresql/16/main"

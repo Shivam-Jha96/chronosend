@@ -1,6 +1,6 @@
-# Project: SchedulerBot — Model C v4.4 HYBRID
+# Project: Chronosend — Model C v4.4 HYBRID
 
-> **Authoritative Baseline**: `SchedulerBot Implementation Plan & Milestones v2.0` (`2026-11-24`), `BRD-FRD-WAPP-SCHED-V2.0`, `Model C v4.4 HYBRID Final Specification`
+> **Authoritative Baseline**: `Chronosend Implementation Plan & Milestones v2.0` (`2026-11-24`), `BRD-FRD-WAPP-SCHED-V2.0`, `Model C v4.4 HYBRID Final Specification`
 
 ## Architecture (Phase 1 MVP)
 - **Transport**: 100% official **Meta WhatsApp Business Cloud API `v22.0`** + zero-cost `https://wa.me` P2P deep links (Models C v4.4 HYBRID). Plain-text UTF-8 `<= 500` characters only.

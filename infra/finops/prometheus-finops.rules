@@ -9,7 +9,7 @@
 # ==============================================================================
 
 groups:
-  - name: schedulerbot_finops_unit_economics
+  - name: chronosend_finops_unit_economics
     interval: 1m
     rules:
       # ------------------------------------------------------------------------
@@ -33,13 +33,13 @@ groups:
           sum(increase(scheduler_messages_scheduled_total[30d])) * 4.5
 
       # ------------------------------------------------------------------------
-      # Alert: SchedulerBotFallbackRateDriftHigh
+      # Alert: ChronosendFallbackRateDriftHigh
       # Fires when rolling 24h fallback exceeds 25% (baseline is 20% / 0.20) for 15m.
       # Indicates:
       # - Degradation of T0 wa.me P2P deep-link UX (users ignoring personal link)
       # - Unanticipated Meta Utility spend drift above $0.015/msg budgeted baseline
       # ------------------------------------------------------------------------
-      - alert: SchedulerBotFallbackRateDriftHigh
+      - alert: ChronosendFallbackRateDriftHigh
         expr: >-
           (
             sum(increase(scheduler_bot_fallback_dispatched_total[24h]))
@@ -53,7 +53,7 @@ groups:
           milestone: M1
           epic: EPIC-14
         annotations:
-          summary: "SchedulerBot Bot Fallback rate exceeded 25% over rolling 24h"
+          summary: "Chronosend Bot Fallback rate exceeded 25% over rolling 24h"
           description: >-
             The rolling 24-hour Bot Relay fallback ratio is {{ $value | humanizePercentage }},
             exceeding the 20% planned baseline (threshold 25.0%). This indicates elevated Meta Utility

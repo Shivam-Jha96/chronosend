@@ -5,21 +5,21 @@
   // ============================================================================
   // Enforces Corporate SSO + WebAuthn FIDO2 MFA for all administrative access.
   // Restricts Port 22 (SSH) and Port 5432 (PostgreSQL) strictly to
-  // authorized admin groups targeting tag:scheduler-prod over CGNAT 100.x.y.z.
+  // authorized admin groups targeting tag:chronosend-prod over CGNAT 100.x.y.z.
   // ============================================================================
 
   "tagOwners": {
-    "tag:scheduler-prod": ["group:sre-admins"]
+    "tag:chronosend-prod": ["group:sre-admins"]
   },
 
   "groups": {
     "group:sre-admins": [
-      "sre-lead@schedulerbot.internal",
-      "platform-admin@schedulerbot.internal"
+      "sre-lead@chronosend.internal",
+      "platform-admin@chronosend.internal"
     ],
     "group:db-admins": [
-      "dba-lead@schedulerbot.internal",
-      "sre-lead@schedulerbot.internal"
+      "dba-lead@chronosend.internal",
+      "sre-lead@chronosend.internal"
     ]
   },
 
@@ -28,13 +28,13 @@
     {
       "action": "accept",
       "src": ["group:db-admins"],
-      "dst": ["tag:scheduler-prod:5432"]
+      "dst": ["tag:chronosend-prod:5432"]
     },
     // SRE Administrators: Full diagnostic access to production nodes
     {
       "action": "accept",
       "src": ["group:sre-admins"],
-      "dst": ["tag:scheduler-prod:22", "tag:scheduler-prod:5432", "tag:scheduler-prod:3100"]
+      "dst": ["tag:chronosend-prod:22", "tag:chronosend-prod:5432", "tag:chronosend-prod:3100"]
     }
   ],
 
@@ -43,7 +43,7 @@
     {
       "action": "check",
       "src": ["group:sre-admins"],
-      "dst": ["tag:scheduler-prod"],
+      "dst": ["tag:chronosend-prod"],
       "users": ["root", "ubuntu", "cloudflared"],
       "checkPeriod": "12h"
     }
@@ -52,13 +52,13 @@
   // Enforce Multi-Factor Authentication via Corporate WebAuthn / FIDO2 Keys
   "tests": [
     {
-      "src": "sre-lead@schedulerbot.internal",
-      "accept": ["tag:scheduler-prod:22", "tag:scheduler-prod:5432"]
+      "src": "sre-lead@chronosend.internal",
+      "accept": ["tag:chronosend-prod:22", "tag:chronosend-prod:5432"]
     },
     {
-      "src": "dba-lead@schedulerbot.internal",
-      "accept": ["tag:scheduler-prod:5432"],
-      "deny": ["tag:scheduler-prod:22"]
+      "src": "dba-lead@chronosend.internal",
+      "accept": ["tag:chronosend-prod:5432"],
+      "deny": ["tag:chronosend-prod:22"]
     }
   ]
 }

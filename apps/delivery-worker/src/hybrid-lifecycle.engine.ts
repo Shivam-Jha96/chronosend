@@ -10,13 +10,13 @@ import {
   recordBotRelayFailure,
   isGlobalCircuitBreakerActive,
   LeaseReaperFallbackLoop
-} from '@scheduler/database';
+} from '@chronosend/database';
 import {
   KmsEnvelopeService,
   AppDekKeyRing,
   OpenedByteaEnvelope,
   zeroizeBuffer
-} from '@scheduler/crypto';
+} from '@chronosend/crypto';
 import {
   WhatsAppCloudApiAdapter,
   MetaApiError,
@@ -24,8 +24,8 @@ import {
   buildHybridDispatchCardTemplate,
   buildHybridEscalationTemplate,
   buildScheduledRelayTemplate
-} from '@scheduler/adapter-whatsapp-cloud-api';
-import { Logger } from '@scheduler/logger';
+} from '@chronosend/adapter-whatsapp-cloud-api';
+import { Logger } from '@chronosend/logger';
 
 export interface HybridLifecycleEngineDeps {
   pool: Pool;

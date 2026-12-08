@@ -1,7 +1,7 @@
 # M0-T3 Contract Reconciliation ADR — Model C v4.4 HYBRID & MockAPI_Server
 
 > **Status**: Frozen (`M0` / Sprint 0 Gate)  
-> **Baseline Specs**: `SchedulerBot Implementation Plan & Milestones v2.0` (`2026-11-24`), `BRD-FRD-WAPP-SCHED-V2.0`, `Model C v4.4 HYBRID Final Specification`
+> **Baseline Specs**: `Chronosend Implementation Plan & Milestones v2.0` (`2026-11-24`), `BRD-FRD-WAPP-SCHED-V2.0`, `Model C v4.4 HYBRID Final Specification`
 
 ---
 
@@ -29,7 +29,7 @@
 | **6.4** | **`hybrid_escalation_v1`** | 2 body params (`{{1}}` Recipient, `{{2}}` clock time `9:00 AM`) + single-suffix `https://wa.me/{{1}}` URL button + 2 quick replies (`🤖 Send via Bot Now`, `✅ Already Sent`) | Expect clock time in `{{2}}` and single trailing URL suffix. |
 | **6.5** | **`scheduled_cancelled_v1`** | 2 body params (`{{1}}` Recipient, `{{2}}` scheduled time `9:00 AM`) | Expect scheduled time in `{{2}}`. |
 | **6.6** | **`POST /v1/parse-schedule`** | Request: `raw_text`, `timezone`; Response intent enum: `["SCHEDULE_RELAY", "CANCEL_SCHEDULE", "OPT_OUT", "UNKNOWN"]` + `validation.{is_valid, missing_fields, errors}` | Local CI mock enforces canonical v4.4 schema; any `message`/`CREATE_SCHEDULE` translation shim lives strictly inside test adapters if Modal lags. |
-| **6.7** | **`POST /kms/encrypt`, `/kms/decrypt`, `/kms/generate-data-key`** | Canonical fields: `plaintext`, `ciphertext_blob`, `key_id` (`alias/schedulerbot-dek`) | Align local CI mock & test client to canonical fields (replacing `*_b64`). |
+| **6.7** | **`POST /kms/encrypt`, `/kms/decrypt`, `/kms/generate-data-key`** | Canonical fields: `plaintext`, `ciphertext_blob`, `key_id` (`alias/chronosend-dek`) | Align local CI mock & test client to canonical fields (replacing `*_b64`). |
 | **6.8** | **`POST /mock/simulate/*` & Button IDs** | Canonical fields `sender_e164`, `text`, `keyword`; webhook button parser accepts both `SENT_VIA_PERSONAL:<uuid>` and `BTN_CONFIRM_SENT` | Enforce per-test-run `X-Test-Run-Id` header + `POST /mock/reset` isolation so concurrent CI / `k6` runs never collide. |
 
 ---

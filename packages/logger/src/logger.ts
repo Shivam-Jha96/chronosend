@@ -171,7 +171,7 @@ export function createPiiScrubbingStream(target: Writable = process.stdout): Des
  * - Active E.164 + deep PII stream scrubber
  */
 export function createPinoLogger(options: CreatePinoLoggerOptions = {}): PinoInstance {
-  const service = options.service ?? process.env.SERVICE_NAME ?? 'schedulerbot';
+  const service = options.service ?? process.env.SERVICE_NAME ?? 'chronosend';
   const level = options.level ?? process.env.LOG_LEVEL ?? 'info';
   const destination = createPiiScrubbingStream(options.destination ?? process.stdout);
 
@@ -204,7 +204,7 @@ export function createPinoLogger(options: CreatePinoLoggerOptions = {}): PinoIns
   );
 }
 
-const rootPino = createPinoLogger({ service: 'schedulerbot' });
+const rootPino = createPinoLogger({ service: 'chronosend' });
 
 /**
  * Creates a child Pino logger bound to additional contextual fields (e.g., `trace_id`, `service`, `jobId`).

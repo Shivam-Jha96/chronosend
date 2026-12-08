@@ -36,15 +36,15 @@ describe('Milestone M1 — Infrastructure-as-Code & FinOps Specification Suite (
     it('TC-IAC-03: enforces Tailscale FIDO2/SSO administrative access and port 22/5432 restrictions', () => {
       const setupTailscale = readProjectFile('infra/lean-vps/tailscale/setup-tailscale.sh');
       expect(setupTailscale).toContain('--ssh');
-      expect(setupTailscale).toContain('--advertise-tags=tag:scheduler-prod');
+      expect(setupTailscale).toContain('--advertise-tags=tag:chronosend-prod');
 
       const rawAcl = readProjectFile('infra/lean-vps/tailscale/acl.json');
       // Tailscale uses HuJSON (JSON with comments)
       const cleanJson = rawAcl.replace(/\/\/.*$/gm, '').trim();
       const acl = JSON.parse(cleanJson);
-      expect(acl.tagOwners['tag:scheduler-prod']).toContain('group:sre-admins');
-      expect(acl.acls.some((rule: { dst: string[] }) => rule.dst.includes('tag:scheduler-prod:5432'))).toBe(true);
-      expect(acl.acls.some((rule: { dst: string[] }) => rule.dst.includes('tag:scheduler-prod:22'))).toBe(true);
+      expect(acl.tagOwners['tag:chronosend-prod']).toContain('group:sre-admins');
+      expect(acl.acls.some((rule: { dst: string[] }) => rule.dst.includes('tag:chronosend-prod:5432'))).toBe(true);
+      expect(acl.acls.some((rule: { dst: string[] }) => rule.dst.includes('tag:chronosend-prod:22'))).toBe(true);
       expect(acl.ssh[0].action).toBe('check');
     });
 
@@ -68,7 +68,7 @@ describe('Milestone M1 — Infrastructure-as-Code & FinOps Specification Suite (
     it('TC-IAC-06: configures PostgreSQL 16 with pg_cron >= 1.5, scram-sha-256, and zero-storage pgBackRest', () => {
       const pgConf = readProjectFile('infra/lean-vps/postgres/postgresql.conf');
       expect(pgConf).toContain("shared_preload_libraries = 'pg_cron'");
-      expect(pgConf).toContain("cron.database_name = 'scheduler_db'");
+      expect(pgConf).toContain("cron.database_name = 'chronosend_db'");
       expect(pgConf).toContain('password_encryption = scram-sha-256');
 
       const pgBackRest = readProjectFile('infra/lean-vps/postgres/pgbackrest.conf');
@@ -138,13 +138,13 @@ describe('Milestone M1 — Infrastructure-as-Code & FinOps Specification Suite (
       }
     });
 
-    it('TC-IAC-11: configures AWS KMS CMK with key rotation enabled and alias/schedulerbot-dek', () => {
+    it('TC-IAC-11: configures AWS KMS CMK with key rotation enabled and alias/chronosend-dek', () => {
       const kmsTf = readProjectFile('infra/terraform-aws/kms.tf');
-      expect(kmsTf).toContain('resource "aws_kms_key" "scheduler_dek"');
+      expect(kmsTf).toContain('resource "aws_kms_key" "chronosend_dek"');
       expect(kmsTf).toContain('enable_key_rotation     = true');
       expect(kmsTf).toContain('customer_master_key_spec = "SYMMETRIC_DEFAULT"');
-      expect(kmsTf).toContain('resource "aws_kms_alias" "scheduler_dek"');
-      expect(kmsTf).toContain('name          = "alias/schedulerbot-dek"');
+      expect(kmsTf).toContain('resource "aws_kms_alias" "chronosend_dek"');
+      expect(kmsTf).toContain('name          = "alias/chronosend-dek"');
       expect(kmsTf).toContain('kms:GenerateDataKey');
       expect(kmsTf).toContain('kms:Decrypt');
     });
@@ -157,7 +157,7 @@ describe('Milestone M1 — Infrastructure-as-Code & FinOps Specification Suite (
       expect(rdsTf).toContain('value        = "pg_cron"');
       expect(rdsTf).toContain('name         = "rds.force_ssl"');
       expect(rdsTf).toContain('storage_encrypted               = true');
-      expect(rdsTf).toContain('kms_key_id                      = aws_kms_key.scheduler_dek.arn');
+      expect(rdsTf).toContain('kms_key_id                      = aws_kms_key.chronosend_dek.arn');
     });
 
     it('TC-IAC-13: configures ALB with TLS 1.3, path routing, and WAF rate-limiting on /webhooks/whatsapp', () => {
@@ -180,7 +180,7 @@ describe('Milestone M1 — Infrastructure-as-Code & FinOps Specification Suite (
       expect(ecsTf).toMatch(/name\s*=\s*"META_GRAPH_API_VERSION"/);
       expect(ecsTf).toMatch(/value\s*=\s*"v22.0"/);
       expect(ecsTf).toMatch(/name\s*=\s*"KMS_KEY_ID"/);
-      expect(ecsTf).toMatch(/value\s*=\s*"alias\/schedulerbot-dek"/);
+      expect(ecsTf).toMatch(/value\s*=\s*"alias\/chronosend-dek"/);
       expect(ecsTf).toContain('assign_public_ip = false');
       expect(ecsTf).toContain('enable_execute_command = true');
     });
@@ -191,9 +191,9 @@ describe('Milestone M1 — Infrastructure-as-Code & FinOps Specification Suite (
       expect(ssmTf).toContain('com.amazonaws.${var.aws_region}.ssmmessages');
 
       const cwTf = readProjectFile('infra/terraform-aws/cloudwatch.tf');
-      expect(cwTf).toContain('/schedulerbot/api-gateway');
-      expect(cwTf).toContain('/schedulerbot/delivery-worker');
-      expect(cwTf).toContain('/schedulerbot/ssm-sessions');
+      expect(cwTf).toContain('/chronosend/api-gateway');
+      expect(cwTf).toContain('/chronosend/delivery-worker');
+      expect(cwTf).toContain('/chronosend/ssm-sessions');
       expect(cwTf).toContain('retention_in_days = var.log_retention_days');
 
       const outputsTf = readProjectFile('infra/terraform-aws/outputs.tf');
@@ -210,9 +210,9 @@ describe('Milestone M1 — Infrastructure-as-Code & FinOps Specification Suite (
   describe('FinOps Budgets & Unit Economics (infra/finops/)', () => {
     it('TC-FIN-01: configures AWS Budgets for $180 base and $481.20 100k tier with 75% and 90% alerts', () => {
       const budgets = readProjectFile('infra/finops/budget-alerts.tf');
-      expect(budgets).toContain('resource "aws_budgets_budget" "schedulerbot_enterprise_base_budget"');
+      expect(budgets).toContain('resource "aws_budgets_budget" "chronosend_enterprise_base_budget"');
       expect(budgets).toContain('limit_amount      = "180.00"');
-      expect(budgets).toContain('resource "aws_budgets_budget" "schedulerbot_enterprise_100k_tier_budget"');
+      expect(budgets).toContain('resource "aws_budgets_budget" "chronosend_enterprise_100k_tier_budget"');
       expect(budgets).toContain('limit_amount      = "481.20"');
       expect(budgets).toContain('threshold                  = 75');
       expect(budgets).toContain('threshold                  = 90');
@@ -227,7 +227,7 @@ describe('Milestone M1 — Infrastructure-as-Code & FinOps Specification Suite (
       expect(promRules).toContain('sum(increase(scheduler_bot_fallback_dispatched_total[24h]))');
       expect(promRules).toContain('clamp_min(sum(increase(scheduler_messages_scheduled_total[24h])), 1)');
       expect(promRules).toContain('record: scheduler:estimated_monthly_kms_calls');
-      expect(promRules).toContain('alert: SchedulerBotFallbackRateDriftHigh');
+      expect(promRules).toContain('alert: ChronosendFallbackRateDriftHigh');
       expect(promRules).toContain('> 0.25');
       expect(promRules).toContain('for: 15m');
       expect(promRules).toContain('severity: warning');
@@ -243,7 +243,7 @@ describe('Milestone M1 — Infrastructure-as-Code & FinOps Specification Suite (
       expect(costModel).toContain('$365.00');
       expect(costModel).toContain('79.1%');
       expect(costModel).toContain('72.5%');
-      expect(costModel).toContain('alias/schedulerbot-dek');
+      expect(costModel).toContain('alias/chronosend-dek');
     });
   });
 

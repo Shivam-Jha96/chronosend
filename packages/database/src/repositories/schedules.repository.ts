@@ -1,5 +1,5 @@
 import { Pool, PoolClient } from 'pg';
-import { DispatchMode, ScheduledMessageStatus } from '@scheduler/types';
+import { DispatchMode, ScheduledMessageStatus } from '@chronosend/types';
 
 type Queryable = Pool | PoolClient;
 

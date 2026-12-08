@@ -14,7 +14,7 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Project   = "SchedulerBot"
+      Project   = "Chronosend"
       Model     = "Model-C-v4.4-HYBRID"
       Milestone = "M1"
       Epic      = "EPIC-14"

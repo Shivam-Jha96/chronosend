@@ -18,7 +18,7 @@
 
 set -euo pipefail
 
-INGRESS_URL="https://schedulerbot.example.com/health"
+INGRESS_URL="https://chronosend.example.com/health"
 GRAPH_API_URL="https://graph.facebook.com/v22.0"
 DRY_RUN=0
 VERBOSE=0
@@ -70,7 +70,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 echo "======================================================================"
-echo "SchedulerBot Model C v4.4 — Latency & Peering Probe (FR-NET-04/BO-09)"
+echo "Chronosend Model C v4.4 — Latency & Peering Probe (FR-NET-04/BO-09)"
 echo "======================================================================"
 
 if [[ "$DRY_RUN" -eq 1 ]]; then

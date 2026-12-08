@@ -9,7 +9,7 @@ import re
 import subprocess
 import sys
 
-REPO = "Shivam-Jha96/scheduler"
+REPO = "Shivam-Jha96/chronosend"
 PROJECT_NUM = 2
 PROJECT_OWNER = "Shivam-Jha96"
 

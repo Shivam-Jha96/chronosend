@@ -1,7 +1,7 @@
 import {
   computePhoneBlindIndex,
   type AppDekKeyRing,
-} from '@scheduler/crypto';
+} from '@chronosend/crypto';
 import {
   clearConversationState,
   executeTier1PerSenderOptOutTx,
@@ -9,13 +9,13 @@ import {
   listActiveSendersForRecipient,
   upsertConversationState,
   type ConversationStateRow,
-} from '@scheduler/database';
+} from '@chronosend/database';
 import {
   buildScheduledCancelledTemplate,
   buildTier1UnsubscribeListSections,
   formatMaskedPhone,
   type WhatsAppCloudApiAdapter,
-} from '@scheduler/adapter-whatsapp-cloud-api';
+} from '@chronosend/adapter-whatsapp-cloud-api';
 
 export type DbPool = Parameters<typeof executeTier1PerSenderOptOutTx>[0];
 

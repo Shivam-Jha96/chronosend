@@ -64,7 +64,7 @@ describe('M0 Model C v4.4 HYBRID Baseline Guardrails', () => {
     const cfg = loadConfig({});
     expect(cfg.DATABASE_URL).toContain('postgresql://');
     expect(cfg.META_GRAPH_API_VERSION).toBe('v22.0');
-    expect(cfg.KMS_KEY_ID).toBe('alias/schedulerbot-dek');
+    expect(cfg.KMS_KEY_ID).toBe('alias/chronosend-dek');
     expect('REDIS_HOST' in cfg).toBe(false);
     expect('ENCRYPTION_MASTER_KEY' in cfg).toBe(false);
   });

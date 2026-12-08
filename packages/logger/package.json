@@ -1,5 +1,5 @@
 {
-  "name": "@scheduler/logger",
+  "name": "@chronosend/logger",
   "version": "1.0.0",
   "private": true,
   "license": "MIT",
@@ -15,7 +15,7 @@
     "pino": "^9.6.0"
   },
   "devDependencies": {
-    "@scheduler/typescript-config": "*",
+    "@chronosend/typescript-config": "*",
     "typescript": "^5.7.3"
   }
 }

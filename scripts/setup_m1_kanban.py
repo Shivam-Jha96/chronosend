@@ -4,7 +4,7 @@ import subprocess
 import sys
 import time
 
-REPO = "Shivam-Jha96/scheduler"
+REPO = "Shivam-Jha96/chronosend"
 PROJECT_ID = "PVT_kwHOATDjps4BrbmU"
 STATUS_FIELD_ID = "PVTSSF_lAHOATDjps4BrbmUzhpuXfQ"
 IN_PROGRESS_OPTION_ID = "364b06c4"
@@ -259,7 +259,7 @@ Implement and verify the production PostgreSQL 16 database foundation, 10-State 
             "title": "[STORY] [EP14-T1a] Implement Lean VPS Zero-Trust Ingress Profile IaC & OS Hardening (FR-NET-01, FR-NET-02)",
             "labels": ["phase-1", "area:infra", "priority:P0", "story"],
             "body": """## 🎯 Objective & Scope
-Implement the production Lean VPS Zero-Trust Ingress Profile IaC scaffolding, OS hardening, zero-public-port firewall rules, Cloudflare QUIC outbound tunnels, and Tailscale WireGuard administration for SchedulerBot Model C v4.4.
+Implement the production Lean VPS Zero-Trust Ingress Profile IaC scaffolding, OS hardening, zero-public-port firewall rules, Cloudflare QUIC outbound tunnels, and Tailscale WireGuard administration for Chronosend Model C v4.4.
 
 ## 📋 Requirements Traceability
 - **Parent Epic:** **Epic #14 (`[EPIC-14]` Reconciled Network Ingress, Dual Hosting Profiles & Cost Modeling)**
@@ -302,7 +302,7 @@ Implement the production Lean VPS Zero-Trust Ingress Profile IaC scaffolding, OS
             "title": "[STORY] [EP14-T1b] Implement Enterprise AWS Terraform Profile (VPC, ECS Fargate, Aurora PG16, KMS, ALB/WAF, SSM)",
             "labels": ["phase-1", "area:infra", "priority:P0", "story"],
             "body": """## 🎯 Objective & Scope
-Implement the production-ready Enterprise AWS Profile Terraform modules for SchedulerBot Model C v4.4, providing a highly-available, multi-AZ private VPC, ECS Fargate compute, Aurora PostgreSQL 16 cluster, KMS Customer Managed Key, Application Load Balancer with WAFv2 rate-limiting, and bastion-free AWS SSM Session Manager access.
+Implement the production-ready Enterprise AWS Profile Terraform modules for Chronosend Model C v4.4, providing a highly-available, multi-AZ private VPC, ECS Fargate compute, Aurora PostgreSQL 16 cluster, KMS Customer Managed Key, Application Load Balancer with WAFv2 rate-limiting, and bastion-free AWS SSM Session Manager access.
 
 ## 📋 Requirements Traceability
 - **Parent Epic:** **Epic #14 (`[EPIC-14]` Reconciled Network Ingress, Dual Hosting Profiles & Cost Modeling)**
@@ -315,14 +315,14 @@ Implement the production-ready Enterprise AWS Profile Terraform modules for Sche
 ## 🛠️ Scope of Deliverables under `infra/terraform-aws/`
 1. `main.tf`, `variables.tf`, `outputs.tf`: Modular Terraform architecture with pinned AWS provider (`~> 5.0`).
 2. `vpc.tf` & `security_groups.tf`: Multi-AZ VPC (2 AZs), 2x Public subnets (ALB only), 2x Private app subnets (ECS tasks), 2x Isolated DB subnets (RDS Aurora). Security group chain ensuring zero public access to ECS or Aurora.
-3. `kms.tf`: Customer Managed Key (`alias/schedulerbot-dek`) with automatic key rotation and strict IAM policy granting `kms:GenerateDataKey` and `kms:Decrypt` exclusively to ECS task execution roles.
+3. `kms.tf`: Customer Managed Key (`alias/chronosend-dek`) with automatic key rotation and strict IAM policy granting `kms:GenerateDataKey` and `kms:Decrypt` exclusively to ECS task execution roles.
 4. `rds_aurora.tf`: Aurora PostgreSQL 16 cluster with `db.t4g.medium` / Serverless v2 and parameter group enabling `shared_preload_libraries='pg_cron'`.
 5. `alb.tf` & `waf.tf`: Internet-facing ALB with HTTPS ACM termination, AWS WAFv2 WebACL with rate-limiting on `/webhooks/whatsapp`.
 6. `ecs.tf` & `ssm.tf`: ECS Fargate cluster and task definitions (API & Worker), least-privilege IAM roles, and AWS Systems Manager VPC endpoints for bastion-free access.
 
 ## 🔗 Subtasks
 - Subtask 1: `[SUBTASK] [EP14-T1b.1] Author Terraform AWS Multi-AZ Private VPC, Isolated Subnets & Zero-Public-DB Security Groups`
-- Subtask 2: `[SUBTASK] [EP14-T1b.2] Author Terraform RDS Aurora PG 16 (pg_cron >= 1.5) & Cloud KMS CMK (alias/schedulerbot-dek)`
+- Subtask 2: `[SUBTASK] [EP14-T1b.2] Author Terraform RDS Aurora PG 16 (pg_cron >= 1.5) & Cloud KMS CMK (alias/chronosend-dek)`
 - Subtask 3: `[SUBTASK] [EP14-T1b.3] Author Terraform ALB, WAFv2 Rate-Limiting, ECS Fargate Services & Bastion-Free SSM Endpoints`
 
 ## ✅ Acceptance Criteria
@@ -441,7 +441,7 @@ Deliver automated installation, configuration, and backup scripting for PostgreS
 
 ## 🛠️ Scope of Deliverables
 - `infra/lean-vps/postgres/install-pg16-cron.sh`: Installs official PGDG PG 16 and `postgresql-16-cron`.
-- `infra/lean-vps/postgres/postgresql.conf`: Configures `shared_preload_libraries = 'pg_cron'` and `cron.database_name = 'scheduler_db'`.
+- `infra/lean-vps/postgres/postgresql.conf`: Configures `shared_preload_libraries = 'pg_cron'` and `cron.database_name = 'chronosend_db'`.
 - `infra/lean-vps/postgres/pgbackrest.conf`: Automated daily cold/local storage backups achieving $0 S3/R2 spend.
 
 ## ✅ Acceptance Criteria
@@ -473,7 +473,7 @@ Author Terraform modules for AWS Multi-AZ VPC networking, subnet isolation, and 
         },
         {
             "parent_story_key": "STORY-3",
-            "title": "[SUBTASK] [EP14-T1b.2] Author Terraform RDS Aurora PG 16 (pg_cron >= 1.5) & Cloud KMS CMK (alias/schedulerbot-dek)",
+            "title": "[SUBTASK] [EP14-T1b.2] Author Terraform RDS Aurora PG 16 (pg_cron >= 1.5) & Cloud KMS CMK (alias/chronosend-dek)",
             "labels": ["phase-1", "area:db", "area:crypto", "area:infra", "priority:P0", "subtask"],
             "body": """## 🎯 Subtask Objective
 Author Terraform modules for RDS Aurora PostgreSQL 16 with custom `pg_cron` parameter groups, and AWS Cloud KMS Customer Managed Key for envelope encryption.
@@ -485,7 +485,7 @@ Author Terraform modules for RDS Aurora PostgreSQL 16 with custom `pg_cron` para
 
 ## 🛠️ Scope of Deliverables
 - `infra/terraform-aws/rds_aurora.tf`: Aurora PostgreSQL 16 cluster with `db.t4g.medium` or Serverless v2; parameter group enabling `shared_preload_libraries = 'pg_cron'` and extensions (`uuid-ossp`, `pgcrypto`).
-- `infra/terraform-aws/kms.tf`: AWS KMS CMK (`alias/schedulerbot-dek`) with annual key rotation and IAM key policy restricting `kms:GenerateDataKey` and `kms:Decrypt` to ECS task roles.
+- `infra/terraform-aws/kms.tf`: AWS KMS CMK (`alias/chronosend-dek`) with annual key rotation and IAM key policy restricting `kms:GenerateDataKey` and `kms:Decrypt` to ECS task roles.
 
 ## ✅ Acceptance Criteria
 - [ ] Parameter group configures `pg_cron` and required cryptographic extensions.

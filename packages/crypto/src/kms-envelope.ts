@@ -306,7 +306,7 @@ export class LocalDevKmsProvider implements KmsProvider {
     }
     this.kek = kekBuffer
       ? Buffer.from(kekBuffer)
-      : crypto.createHash('sha256').update('schedulerbot-local-dev-kek-v4.4').digest();
+      : crypto.createHash('sha256').update('chronosend-local-dev-kek-v4.4').digest();
     if (this.kek.byteLength !== AES_256_KEY_BYTES) {
       throw new Error('Local KEK must be 32 bytes (256-bit)');
     }
@@ -343,7 +343,7 @@ export class LocalDevKmsProvider implements KmsProvider {
 export class KmsEnvelopeService {
   constructor(
     private readonly kms: KmsProvider,
-    private readonly defaultKmsKeyId = 'alias/schedulerbot-dek'
+    private readonly defaultKmsKeyId = 'alias/chronosend-dek'
   ) {}
 
   public async encryptMessage(
