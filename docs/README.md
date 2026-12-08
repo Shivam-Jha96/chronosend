@@ -14,7 +14,7 @@ This portal serves as the authoritative entry point and navigational index for a
 The **Omnichannel Message Scheduler** is an enterprise-grade, distributed message scheduling engine engineered to overcome the core technical and operational challenges of scheduled messaging across consumer and enterprise communication platforms (WhatsApp, Telegram, Discord, Slack, Viber, Signal, SMS, and Webhooks).
 
 ### Key Architectural Tenets:
-1. **Pluggable Integration Architecture**: Core scheduling, state machine persistence, and queuing layers are completely decoupled from transport protocols via the typed `@scheduler/adapter-sdk` interface (`IChannelAdapter`) and dynamic IoC `AdapterRegistry`.
+1. **Pluggable Integration Architecture**: Core scheduling, state machine persistence, and queuing layers are completely decoupled from transport protocols via the typed `@chronosend/adapter-sdk` interface (`IChannelAdapter`) and dynamic IoC `AdapterRegistry`.
 2. **PostgreSQL-Native ACID Queuing Engine**:
    - Schedule creation and queue enrollment execute in a single atomic ACID transaction (`BEGIN; INSERT INTO scheduled_jobs; SELECT pgboss.send(...); COMMIT;`) within PostgreSQL 16 via `pg-boss`, eliminating the distributed dual-write hazard and phantom schedules.
    - Redis 7 is retained strictly as an ephemeral, zero-PII cache for distributed locks (`SETNX`), rate limiting token buckets, and interactive wizard session drafts.
@@ -103,7 +103,7 @@ All project documents are maintained in version-controlled Markdown (`.md`), int
 - **Target Audience**: Core Implementation Team, Backend Engineers, DevOps & SRE
 - **Core Topics**:
   - **Part I: Master Architectural Delta-Mapping Matrix**: 10-dimension comparative matrix tracing baseline HLD v2.0 vs. MS Teams REA vs. Preeti's rectifications vs. Target Refined HLD v3.0.
-  - **Part II: Quad-Tier Message Delivery Topology**: Model A (Assistive `wa.me` CTA Redirect with Escalating Nudge & T+3 min Bot Relay Fallback), Model B (Official Business App Coexistence), Model C (Official Bot Relay), Hybrid Edge-Triggered Companion (iOS Shortcuts / Android Intents), and Bring-Your-Own-Node (BYON) Desktop Bridge (`@scheduler/byon-bridge`).
+  - **Part II: Quad-Tier Message Delivery Topology**: Model A (Assistive `wa.me` CTA Redirect with Escalating Nudge & T+3 min Bot Relay Fallback), Model B (Official Business App Coexistence), Model C (Official Bot Relay), Hybrid Edge-Triggered Companion (iOS Shortcuts / Android Intents), and Bring-Your-Own-Node (BYON) Desktop Bridge (`@chronosend/byon-bridge`).
   - **Part III: The 4-Step Trigger-Time Pre-Flight Compliance Gate**: Adapted directly from MS Teams CAE & Purview DLP: (1) Opt-out / Blacklist check (<0.5ms), (2) 24h Customer Service Window check, (3) Dual token-bucket rate limiter, (4) System token validity check.
   - **Part IV: Optimistic CAS Concurrency & Two-Phase Resilient Queuing**: Cosmos DB ETag pattern translated to PostgreSQL `version INT` column; Phase 1 pure `pg-boss` ACID queuing eliminating dual-write hazards; Phase 2 Two-Tier Partitioned Feeder (PostgreSQL Ledger + BullMQ/Redis Thin Pointers + Redlock + Sweeper Dead-Man's Switch).
   - **Part V: Canonical Production PostgreSQL 16 DDL**: Production schemas for `tenants`, `channel_accounts`, `recipient_consents`, `scheduled_jobs`, `opt_outs`, `audit_log`, composite indexes.
@@ -130,10 +130,10 @@ All project documents are maintained in version-controlled Markdown (`.md`), int
 - **Target Audience**: Software Engineers, Technical Leads, DevOps Engineers
 - **Core Topics**:
   - Modular Turborepo structure decoupling core microservices from channel transports.
-  - `@scheduler/adapter-sdk`: Defines `IChannelAdapter`, message payload interfaces, lifecycle methods (`initialize`, `connect`, `disconnect`), and send methods (`sendMessage`, `sendMedia`, `simulateTyping`).
-  - `@scheduler/adapter-registry`: Dynamic inversion-of-control registry for loading and resolving adapters at runtime.
+  - `@chronosend/adapter-sdk`: Defines `IChannelAdapter`, message payload interfaces, lifecycle methods (`initialize`, `connect`, `disconnect`), and send methods (`sendMessage`, `sendMedia`, `simulateTyping`).
+  - `@chronosend/adapter-registry`: Dynamic inversion-of-control registry for loading and resolving adapters at runtime.
   - Scaffolding Tooling: Automated CLI (`npm run create:adapter -- --name <channel>`) generating complete boilerplate adapter code and test suites.
-  - Contract Testing: `@scheduler/adapter-test-kit` validating adapter compliance against core engine expectations.
+  - Contract Testing: `@chronosend/adapter-test-kit` validating adapter compliance against core engine expectations.
 
 ### 3.2 Master Technical Implementation Plan (HLD & LLD)
 - **Primary Files**:
@@ -271,7 +271,7 @@ python scripts/build_brd_frd_html_pdf.py
 The project follows standard Turborepo conventions for the active **Model C v4.4 HYBRID** architecture:
 
 ```
-scheduler/
+chronosend/
 ├── apps/                        # Application services
 │   ├── api-gateway/             # Fastify v5 webhook ingress (/webhooks/whatsapp, HMAC, auth, opt-out, NLU, router, /metrics)
 │   ├── delivery-worker/         # Pure PG 16 5-stage Hybrid Lifecycle & CAS lease engine + RAM zeroization
@@ -306,7 +306,7 @@ scheduler/
 │   │   └── logging/             # Promtail + Loki (Tier-3 30-day / 720h retention)
 │   ├── terraform-aws/           # Enterprise AWS Terraform Profile ($180.00/mo)
 │   │   ├── vpc.tf, security_groups.tf # Multi-AZ VPC with isolated DB subnets
-│   │   ├── kms.tf               # Envelope CMK (alias/schedulerbot-dek) + key rotation
+│   │   ├── kms.tf               # Envelope CMK (alias/chronosend-dek) + key rotation
 │   │   ├── rds_aurora.tf        # Aurora PG 16 with pg_cron parameter group
 │   │   ├── alb.tf, waf.tf       # TLS 1.3 ALB + WAFv2 rate limiting on /webhooks/whatsapp
 │   │   ├── ecs.tf, ssm.tf       # Private Fargate tasks + SSM Session Manager

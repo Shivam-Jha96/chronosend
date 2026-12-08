@@ -1,7 +1,7 @@
 import {
   computePhoneBlindIndex,
   type AppDekKeyRing,
-} from '@scheduler/crypto';
+} from '@chronosend/crypto';
 import {
   clearConversationState,
   executeTier1PerSenderOptOutTx,
@@ -9,13 +9,13 @@ import {
   listActiveSendersForRecipient,
   upsertConversationState,
   type ConversationStateRow,
-} from '@scheduler/database';
+} from '@chronosend/database';
 import {
   buildScheduledCancelledTemplate,
   buildTier1UnsubscribeListSections,
   formatMaskedPhone,
   type WhatsAppCloudApiAdapter,
-} from '@scheduler/adapter-whatsapp-cloud-api';
+} from '@chronosend/adapter-whatsapp-cloud-api';
 
 export type DbPool = Parameters<typeof executeTier1PerSenderOptOutTx>[0];
 
@@ -25,6 +25,8 @@ export interface OptOutDeps {
   appDek: AppDekKeyRing;
   blindIndexPepper?: string;
   onOptOutMetric?: (tier: 'GLOBAL' | 'PER_SENDER') => void;
+  onCascadeCancelled?: (tier: 'GLOBAL' | 'PER_SENDER', count: number) => void;
+  onOptOutDuration?: (tier: 'GLOBAL' | 'PER_SENDER', durationSeconds: number) => void;
 }
 
 export interface DisambiguationCandidate {
@@ -61,7 +63,9 @@ async function cancelSingleSender(
   recipientBlindIdx: string,
   candidate: DisambiguationCandidate,
   metaMessageId?: string,
+  startNs?: bigint,
 ): Promise<void> {
+  const opStartNs = startNs ?? process.hrtime.bigint();
   const cancelled = await executeTier1PerSenderOptOutTx(deps.pool, {
     recipientPhoneHash: recipientBlindIdx,
     senderPhoneHash: candidate.senderPhoneHash,
@@ -69,6 +73,13 @@ async function cancelSingleSender(
   });
 
   deps.onOptOutMetric?.('PER_SENDER');
+  if (cancelled.length > 0) {
+    deps.onCascadeCancelled?.('PER_SENDER', cancelled.length);
+  }
+  deps.onOptOutDuration?.(
+    'PER_SENDER',
+    Number(process.hrtime.bigint() - opStartNs) / 1e9,
+  );
 
   const tpl = buildScheduledCancelledTemplate({
     recipient: formatMaskedPhone(recipientE164),
@@ -192,6 +203,7 @@ export async function handleTier1StatelessListReply(
   }
 
   if (input.listReplyId.startsWith('UNSUB_PAIR:')) {
+    const startNs = process.hrtime.bigint();
     const senderPhoneHash = input.listReplyId.slice('UNSUB_PAIR:'.length).trim();
     if (!senderPhoneHash) {
       return { handled: false };
@@ -205,6 +217,13 @@ export async function handleTier1StatelessListReply(
 
     await clearConversationState(deps.pool, blindIdx);
     deps.onOptOutMetric?.('PER_SENDER');
+    if (cancelled.length > 0) {
+      deps.onCascadeCancelled?.('PER_SENDER', cancelled.length);
+    }
+    deps.onOptOutDuration?.(
+      'PER_SENDER',
+      Number(process.hrtime.bigint() - startNs) / 1e9,
+    );
 
     const firstCancelled = cancelled[0];
     if (firstCancelled) {
@@ -298,6 +317,7 @@ export async function handleTier2GlobalOptOut(
     metaMessageId?: string;
   },
 ): Promise<void> {
+  const startNs = process.hrtime.bigint();
   const pepper = deps.blindIndexPepper ?? 'default-dev-pepper-at-least-32-bytes!!';
   const blindIdx = computePhoneBlindIndex(input.recipientE164, pepper);
   const cancelled = await executeTier2GlobalOptOutTx(deps.pool, {
@@ -307,6 +327,13 @@ export async function handleTier2GlobalOptOut(
   });
 
   deps.onOptOutMetric?.('GLOBAL');
+  if (cancelled.length > 0) {
+    deps.onCascadeCancelled?.('GLOBAL', cancelled.length);
+  }
+  deps.onOptOutDuration?.(
+    'GLOBAL',
+    Number(process.hrtime.bigint() - startNs) / 1e9,
+  );
 
   await deps.adapter.sendText(
     input.recipientE164,

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import { computeContentSha256 } from '@scheduler/crypto';
-import { tryRecordInboundWebhookEvent } from '@scheduler/database';
+import { computeContentSha256 } from '@chronosend/crypto';
+import { tryRecordInboundWebhookEvent } from '@chronosend/database';
 import {
   isTimestampWithinReplayWindow,
   verifyMetaSignature,
@@ -21,6 +21,7 @@ export interface WhatsAppRoutesConfig {
   qualityMonitor?: WabaQualityMonitorService;
   onMetaErrorMetric?: (code: string) => void;
   onQualityRatingChange?: (rating: string) => void;
+  onIdempotencyConflict?: (reason: string) => void;
   onAsyncError?: (err: unknown) => void;
 }
 
@@ -167,6 +168,8 @@ export function registerWhatsAppWebhookRoutes(
               cfg.onAsyncError?.(err);
             });
           });
+        } else {
+          cfg.onIdempotencyConflict?.('webhook_duplicate');
         }
       }
 

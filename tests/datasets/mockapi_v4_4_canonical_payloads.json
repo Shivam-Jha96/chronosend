@@ -482,14 +482,14 @@
   },
   "kms_operations": {
     "generate_data_key": {
-      "request": { "key_id": "alias/schedulerbot-dek", "key_spec": "AES_256" }
+      "request": { "key_id": "alias/chronosend-dek", "key_spec": "AES_256" }
     },
     "encrypt": {
-      "request": { "key_id": "alias/schedulerbot-dek", "plaintext": "QnJpbmcgdGhlIHByb2plY3Qgc2xpZGVz" },
+      "request": { "key_id": "alias/chronosend-dek", "plaintext": "QnJpbmcgdGhlIHByb2plY3Qgc2xpZGVz" },
       "expected_response_fields": ["ciphertext_blob", "key_id"]
     },
     "decrypt": {
-      "request": { "key_id": "alias/schedulerbot-dek", "ciphertext_blob": "BASE64_CIPHERTEXT_BLOB" },
+      "request": { "key_id": "alias/chronosend-dek", "ciphertext_blob": "BASE64_CIPHERTEXT_BLOB" },
       "expected_response_fields": ["plaintext", "key_id"]
     }
   },

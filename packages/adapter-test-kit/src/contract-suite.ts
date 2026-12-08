@@ -1,4 +1,4 @@
-import { IChannelAdapter, ScheduledMessageJob } from '@scheduler/adapter-sdk';
+import { IChannelAdapter, ScheduledMessageJob } from '@chronosend/adapter-sdk';
 
 export interface AdapterTestOptions {
   mockRecipient: string;

@@ -1,4 +1,4 @@
-import { IChannelAdapter } from '@scheduler/adapter-sdk';
+import { IChannelAdapter } from '@chronosend/adapter-sdk';
 
 export class AdapterRegistry {
   private static instance: AdapterRegistry;

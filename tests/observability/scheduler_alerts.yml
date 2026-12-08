@@ -1,5 +1,5 @@
 groups:
-  - name: schedulerbot_v4_4_hybrid_alerts
+  - name: chronosend_v4_4_hybrid_alerts
     interval: 30s
     rules:
       - alert: WABAQualityDegradingTrend

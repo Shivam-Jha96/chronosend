@@ -6,15 +6,15 @@
 # Automates:
 #  1. Official PostgreSQL Apt Repository setup (PG 16 + pg_cron >= 1.5)
 #  2. Installation of postgresql-16, postgresql-16-cron, pgbackrest
-#  3. Extension enablement: uuid-ossp, pgcrypto, pg_cron in scheduler_db
+#  3. Extension enablement: uuid-ossp, pgcrypto, pg_cron in chronosend_db
 #  4. Verification of sub-minute (10-second) cron capability
 #  5. Managed Postgres Contingency: Flag & doc for pg_try_advisory_lock
 # ==============================================================================
 
 set -euo pipefail
 
-DB_NAME="scheduler_db"
-DB_USER="scheduler_app"
+DB_NAME="chronosend_db"
+DB_USER="chronosend_app"
 PG_CONF="/etc/postgresql/16/main/postgresql.conf"
 PGBACKREST_CONF="/etc/pgbackrest/pgbackrest.conf"
 SRC_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -89,7 +89,7 @@ echo "=== [6/6] Managed DB Contingency Flag: pg_try_advisory_lock ==="
 # sub-minute cron resolution (< 1m) or disable background workers.
 # In such environments, set:
 #   ENABLE_ADVISORY_LOCK_WORKER_FALLBACK=true
-# The worker daemon executes 'SELECT pg_try_advisory_lock(hashtext('scheduler_reaper_lock'))'
+# The worker daemon executes 'SELECT pg_try_advisory_lock(hashtext('chronosend_reaper_lock'))'
 # to safely coordinate recurring polling at 10-second intervals without pg_cron.
 export ENABLE_ADVISORY_LOCK_WORKER_FALLBACK="${ENABLE_ADVISORY_LOCK_WORKER_FALLBACK:-false}"
 echo "Advisory lock contingency status: ENABLE_ADVISORY_LOCK_WORKER_FALLBACK=${ENABLE_ADVISORY_LOCK_WORKER_FALLBACK}"

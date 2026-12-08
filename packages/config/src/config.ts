@@ -12,10 +12,10 @@ export const envSchema = z.object({
   DATABASE_URL: z
     .string()
     .min(1)
-    .default('postgresql://scheduler:scheduler_secret@localhost:5432/scheduler_db'),
+    .default('postgresql://chronosend:chronosend_secret@localhost:5432/chronosend_db'),
 
   // Cloud KMS Envelope Encryption & High-Entropy Blind Indexing (EPIC-13)
-  KMS_KEY_ID: z.string().min(1).default('alias/schedulerbot-dek'),
+  KMS_KEY_ID: z.string().min(1).default('alias/chronosend-dek'),
   KMS_ENDPOINT_URL: z.string().url().optional(),
   PHONE_PEPPER: z
     .string()
@@ -40,8 +40,10 @@ export const envSchema = z.object({
   // Volatile-RAM NLU Schedule Parsing Service (EPIC-02)
   NLU_ENDPOINT_URL: z.string().url().default('http://localhost:8080/v1/parse-schedule'),
 
-  // Delivery Worker polling interval (ms)
+  // Delivery Worker polling interval & Prometheus metrics server
   WORKER_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(2000),
+  WORKER_METRICS_PORT: z.coerce.number().int().nonnegative().default(9101),
+  WORKER_METRICS_HOST: z.string().default('0.0.0.0'),
 
   // Local / CI MockAPI_Server override (M0-T3)
   MOCK_API_BASE_URL: z.string().url().optional()

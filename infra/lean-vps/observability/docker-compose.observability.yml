@@ -1,0 +1,92 @@
+# ==============================================================================
+# Chronosend Model C v4.4 HYBRID — Lean VPS Self-Hosted Observability Stack
+# Milestone M4 / EPIC-06 (#5) — Option A ($0.00/mo Software/SaaS Cost)
+# ==============================================================================
+# All ports bind strictly to 127.0.0.1 (accessed via Tailscale 100.x.y.z / SSH).
+# Zero public WAN ports exposed (FR-NET-01, FR-NET-02).
+# ==============================================================================
+
+services:
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: chronosend-prometheus
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"
+      - "--web.enable-lifecycle"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../../../tests/observability/scheduler_alerts.yml:/etc/prometheus/rules/scheduler_alerts.yml:ro
+      - ../../finops/prometheus-finops.rules:/etc/prometheus/rules/prometheus-finops.rules:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      - alertmanager
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: chronosend-alertmanager
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--storage.path=/alertmanager"
+    ports:
+      - "127.0.0.1:9093:9093"
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+
+  loki:
+    image: grafana/loki:3.1.1
+    container_name: chronosend-loki
+    restart: unless-stopped
+    command:
+      - "-config.file=/etc/loki/local-config.yaml"
+    ports:
+      - "127.0.0.1:3100:3100"
+    volumes:
+      - ../logging/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki_data:/var/lib/loki
+
+  promtail:
+    image: grafana/promtail:3.1.1
+    container_name: chronosend-promtail
+    restart: unless-stopped
+    command:
+      - "-config.file=/etc/promtail/config.yml"
+    volumes:
+      - ../logging/promtail-config.yml:/etc/promtail/config.yml:ro
+      - /var/log/chronosend:/var/log/chronosend:ro
+    depends_on:
+      - loki
+
+  grafana:
+    image: grafana/grafana-oss:11.3.1
+    container_name: chronosend-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-chronosend-local-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    ports:
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - loki
+
+volumes:
+  prometheus_data:
+  alertmanager_data:
+  loki_data:
+  grafana_data:

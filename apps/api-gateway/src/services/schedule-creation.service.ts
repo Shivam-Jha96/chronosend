@@ -3,19 +3,19 @@ import {
   computePhoneBlindIndex,
   type AppDekKeyRing,
   type KmsEnvelopeService,
-} from '@scheduler/crypto';
+} from '@chronosend/crypto';
 import {
   createScheduledMessage,
   getConsentState,
   upsertConversationState,
   type UserRow,
-} from '@scheduler/database';
+} from '@chronosend/database';
 import {
   buildConfirmationButtons,
   buildWaMeLink,
   formatMaskedPhone,
   type WhatsAppCloudApiAdapter,
-} from '@scheduler/adapter-whatsapp-cloud-api';
+} from '@chronosend/adapter-whatsapp-cloud-api';
 import {
   checkSenderQuotasAndSpam,
   validatePlainTextAndMedia,
@@ -36,6 +36,7 @@ export interface ScheduleCreationDeps {
   wabaPhoneE164: string;
   blindIndexPepper?: string;
   fetchImpl?: FetchLike;
+  onScheduleCreated?: (mode: string) => void;
 }
 
 export async function createScheduleFromInboundText(
@@ -156,6 +157,8 @@ export async function finalizeScheduleCreation(
     waMeLink,
     idempotencyKey: `sched-${input.sender.id}-${Date.now()}`,
   });
+
+  deps.onScheduleCreated?.(created.dispatch_mode ?? 'HYBRID');
 
   if (consentStatus === 'UNKNOWN') {
     const wabaDigits = deps.wabaPhoneE164.replace(/\D/g, '');

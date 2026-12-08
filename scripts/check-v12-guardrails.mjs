@@ -79,7 +79,11 @@ for (const file of codeFiles) {
   if (content.includes('r2.cloudflarestorage.com')) {
     errors.push(`Forbidden R2 multimedia reference found in ${rel}`);
   }
-  if (content.includes('@whiskeysockets/baileys') || content.includes('@scheduler/adapter-whatsapp-baileys')) {
+  if (
+    content.includes('@whiskeysockets/baileys') ||
+    content.includes('@scheduler/adapter-whatsapp-baileys') ||
+    content.includes('@chronosend/adapter-whatsapp-baileys')
+  ) {
     errors.push(`Forbidden Baileys import/reference found in ${rel}`);
   }
   if (content.includes("'\\E'\\\\x00'::bytea'::bytea")) {

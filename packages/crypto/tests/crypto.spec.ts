@@ -24,11 +24,11 @@ const vectorsPath = path.resolve(
 );
 const vectors = JSON.parse(fs.readFileSync(vectorsPath, 'utf8'));
 
-describe('@scheduler/crypto — EP13-T1 KMS Envelope, Versioned BYTEA, 64-Hex HMAC & Zeroization', () => {
+describe('@chronosend/crypto — EP13-T1 KMS Envelope, Versioned BYTEA, 64-Hex HMAC & Zeroization', () => {
   it('requests a unique single-use 256-bit DEK per message and round-trips UTF-8 plaintexts', async () => {
     const provider = new LocalDevKmsProvider();
     const spy = vi.spyOn(provider, 'generateDataKey');
-    const svc = new KmsEnvelopeService(provider, 'alias/schedulerbot-dek');
+    const svc = new KmsEnvelopeService(provider, 'alias/chronosend-dek');
 
     const seenDeks = new Set<string>();
     for (const sample of vectors.bytea_envelope_spec.sample_plaintexts) {
@@ -36,7 +36,7 @@ describe('@scheduler/crypto — EP13-T1 KMS Envelope, Versioned BYTEA, 64-Hex HM
       expect(sealed.messageContentEncrypted.byteLength).toBeGreaterThanOrEqual(
         BYTEA_HEADER_TOTAL_BYTES
       );
-      expect(sealed.kmsKeyId).toBe('alias/schedulerbot-dek');
+      expect(sealed.kmsKeyId).toBe('alias/chronosend-dek');
       expect(sealed.contentSha256).toBe(computeContentSha256(sample));
 
       const dekHex = sealed.dekEncrypted.toString('hex');
@@ -139,12 +139,12 @@ describe('@scheduler/crypto — EP13-T1 KMS Envelope, Versioned BYTEA, 64-Hex HM
     const mockFetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       const endpoint = String(url);
       const reqBody = JSON.parse(String(init?.body ?? '{}'));
-      expect(reqBody.key_id).toBe('alias/schedulerbot-dek');
+      expect(reqBody.key_id).toBe('alias/chronosend-dek');
 
       if (endpoint.endsWith('/kms/generate-data-key')) {
         return new Response(
           JSON.stringify({
-            key_id: 'alias/schedulerbot-dek',
+            key_id: 'alias/chronosend-dek',
             plaintext: fakePlaintextDek.toString('base64'),
             ciphertext_blob: fakeWrappedDek.toString('base64')
           }),
@@ -167,7 +167,7 @@ describe('@scheduler/crypto — EP13-T1 KMS Envelope, Versioned BYTEA, 64-Hex HM
       baseUrl: 'http://localhost:8080',
       fetchImpl: mockFetch as unknown as typeof fetch
     });
-    const svc = new KmsEnvelopeService(provider, 'alias/schedulerbot-dek');
+    const svc = new KmsEnvelopeService(provider, 'alias/chronosend-dek');
 
     const sealed = await svc.encryptMessage('Hello MockAPI KMS');
     const opened = await svc.decryptMessage(sealed.messageContentEncrypted, sealed.dekEncrypted);

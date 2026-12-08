@@ -1,7 +1,7 @@
 import {
   countActive24hSchedules,
   countDistinctRecipientsForContentHash1h,
-} from '@scheduler/database';
+} from '@chronosend/database';
 
 export type DbPool = Parameters<typeof countActive24hSchedules>[0];
 

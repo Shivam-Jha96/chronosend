@@ -1,5 +1,5 @@
 {
-  "extends": "@scheduler/typescript-config/node.json",
+  "extends": "@chronosend/typescript-config/node.json",
   "include": [
     "src/**/*"
   ],

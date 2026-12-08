@@ -9,7 +9,7 @@
 
 ## 1. Executive Summary & Architectural Cost Drivers
 
-SchedulerBot Model C v4.4 HYBRID replaces the legacy v4.2 pure Bot Relay architecture with an asymmetric **80/20 Hybrid delivery pipeline**:
+Chronosend Model C v4.4 HYBRID replaces the legacy v4.2 pure Bot Relay architecture with an asymmetric **80/20 Hybrid delivery pipeline**:
 1. **80% P2P Path (`wa.me` Deep-Link):** Senders execute immediate or scheduled outbound personal delivery directly over WhatsApp P2P. **Cost per message: `$0.00`** (zero Meta Cloud API utility fees).
 2. **20% Bot Relay Fallback:** Automated fallback via Meta WhatsApp Cloud API v22.0 Utility Templates at **`$0.015/message`** (EU/US average blended rate).
 3. **Zero Media Storage CapEx/OpEx (`$0.00`):** Total elimination of S3 and Cloudflare R2 object storage (`EPIC-12` retired). Messages are strictly text/E.164 envelopes encrypted in PostgreSQL 16 via AES-256-GCM (`BYTEA`) and AWS KMS.
@@ -30,7 +30,7 @@ Every scheduled message follows the Model C v4.4 cryptographic lifecycle:
   $$\text{KMS Calls} = 100{,}000 \times 4.2 = 420{,}000\text{ calls/month}$$
   $$\text{Free Tier} = 20{,}000\text{ calls/month}$$
   $$\text{Billable Calls} = 400{,}000\text{ calls/month} \times \frac{\$0.03}{10{,}000\text{ calls}} = \$1.20\text{/month}$$
-  $$\text{KMS CMK Base} = 1\text{ key (alias/schedulerbot-dek)} \times \$1.00\text{/month} = \$1.00\text{/month}$$
+  $$\text{KMS CMK Base} = 1\text{ key (alias/chronosend-dek)} \times \$1.00\text{/month} = \$1.00\text{/month}$$
   $$\text{Total KMS OpEx @ 100k msgs} = \$2.20\text{/month}$$
 
 Top-of-the-hour burst allowance (:00 spikes) remains within AWS KMS regional default rate limits (10,000 requests/second in `eu-central-1` and `us-east-1`), requiring zero provisioned concurrency spend.
@@ -97,7 +97,7 @@ Comparison across three monthly delivery volumes:
    - Base Budget: `$180.00/mo` with alerts at `75%` (`$135.00`) and `90%` (`$162.00`).
    - 100k Tier Budget: `$481.20/mo` with alerts at `75%` (`$360.90`) and `90%` (`$433.08`).
 2. **Prometheus Alerting (`infra/finops/prometheus-finops.rules`):**
-   - Rule `SchedulerBotFallbackRateDriftHigh`: triggers if rolling 24h fallback ratio $> 25\%$ (baseline $20\%$) for $15\text{m}$.
+   - Rule `ChronosendFallbackRateDriftHigh`: triggers if rolling 24h fallback ratio $> 25\%$ (baseline $20\%$) for $15\text{m}$.
    - Triggers investigation runbook `docs/runbooks/FINOPS-01.md` for UX drop-off in `T0 wa.me` confirmation flow.
 3. **Strict $0.00 Storage Assertion:**
    - Zero S3 buckets and zero Cloudflare R2 namespaces permitted.

@@ -1,14 +1,14 @@
-# `repo.md` — SchedulerBot (`Model C v4.4 HYBRID`)
+# `repo.md` — Chronosend (`Model C v4.4 HYBRID`)
 
-> **Repository**: `scheduler-monorepo` (Turborepo + npm workspaces + TypeScript `5.7.3` + Node.js `>= 20.0.0`, 22 LTS recommended)  
-> **Authoritative Architecture**: **Model C v4.4 HYBRID** (`SchedulerBot Implementation Plan & Milestones v2.0`, `BRD-FRD-WAPP-SCHED-V2.0`, [docs/contracts/mock_reconciliation_v4_4.md](./docs/contracts/mock_reconciliation_v4_4.md))  
+> **Repository**: `chronosend-monorepo` (Turborepo + npm workspaces + TypeScript `5.7.3` + Node.js `>= 20.0.0`, 22 LTS recommended)  
+> **Authoritative Architecture**: **Model C v4.4 HYBRID** (`Chronosend Implementation Plan & Milestones v2.0`, `BRD-FRD-WAPP-SCHED-V2.0`, [docs/contracts/mock_reconciliation_v4_4.md](./docs/contracts/mock_reconciliation_v4_4.md))  
 > **Current Program Phase**: `M0` Complete *(external Meta BM ops on `#34`)* | `M1` Complete (`EPIC-14` IaC, `EPIC-13` KMS/Pino/Retention, `EPIC-04-DDL` PG 16 Schema & `pg_cron` Reaper) | `M2` & `M3` Implemented & Verified (PR `#41`)
 
 ---
 
 ## 1. What This Repository Is
 
-**SchedulerBot (Model C v4.4 HYBRID)** is a **Meta WhatsApp Business Cloud API `v22.0`** message scheduling platform (with a Phase 2 omnichannel roadmap) that combines:
+**Chronosend (Model C v4.4 HYBRID)** is a **Meta WhatsApp Business Cloud API `v22.0`** message scheduling platform (with a Phase 2 omnichannel roadmap) that combines:
 1. **Zero-Cost Personal P2P Delivery (`$0.00`)**: Pre-generated `https://wa.me/{E164}?text={Encoded}` deep links surfaced in interactive WhatsApp dispatch cards so the sender taps to send from their personal WhatsApp.
 2. **Pre-Authorized Bot Relay Fallback (`scheduled_relay_v1`)**: Database-enforced, recipient-consent-gated official Meta Cloud API `v22.0` relay when the sender requests Bot Relay or does not confirm personal send within the escalation window.
 
@@ -29,7 +29,7 @@ All Phase 1 code, SQL, and tests **must** preserve these invariants:
 - **Plain-Text Only (`<= 500` UTF-8 Characters)**:
   - `MAX_PLAINTEXT_MESSAGE_LENGTH = 500` (`BR-02`). Multimedia pipelines (Cloudflare R2, `@aws-sdk/client-s3`, `EPIC-12`) are **permanently retired**.
 - **Zero-Trust Privacy & 4-Tier Retention (Errata A.2 #1, #2, #4)**:
-  - Single-use 256-bit DEKs wrapped by Cloud KMS KEK (`KMS_KEY_ID=alias/schedulerbot-dek`), versioned `BYTEA` AES-256-GCM ciphertexts (`IV` 12 bytes + authTag).
+  - Single-use 256-bit DEKs wrapped by Cloud KMS KEK (`KMS_KEY_ID=alias/chronosend-dek`), versioned `BYTEA` AES-256-GCM ciphertexts (`IV` 12 bytes + authTag).
   - Full 64-hex `HMAC-SHA256(PHONE_PEPPER, E164)` blind indexes for phone lookups. **Zero** low-entropy name hash columns (`sender_name_hash`, `recipient_name_hash` are banned by CI).
   - Pino/structured logger PII redaction on sensitive keys (`password`, `secret`, `token`, `text`, `payload`, `auth`, `credentials`).
   - **4-Tier Retention**: Tier 1 `<= 24h` payload crypto-shred (`E'\\x00'::bytea` + `wa_me_link = ''`), Tier 2 `90d` metadata purge, Tier 3 `30d` logs, Tier 4 `2y` statutory consent proof.
@@ -37,7 +37,7 @@ All Phase 1 code, SQL, and tests **must** preserve these invariants:
   - SQL-gated `recipient_consents` and `recipient_global_opt_outs`.
   - Supports per-sender `UNSUBSCRIBE <Name>` and mandatory bare `STOP`, tracked via `scheduler_opt_out_total{tier="GLOBAL|PER_SENDER"}` (Erratum A.2 #5).
 - **Official Transport Only**:
-  - Phase 1 registers **only** `whatsapp-cloud-api` (`@scheduler/adapter-whatsapp-cloud-api`, 80 mps / 4,800 rpm ceiling, `recommendedJitterMs: 0`).
+  - Phase 1 registers **only** `whatsapp-cloud-api` (`@chronosend/adapter-whatsapp-cloud-api`, 80 mps / 4,800 rpm ceiling, `recommendedJitterMs: 0`).
   - `@whiskeysockets/baileys` and anti-ban typing/jitter heuristics are permanently retired.
 
 ---
@@ -45,7 +45,7 @@ All Phase 1 code, SQL, and tests **must** preserve these invariants:
 ## 3. Monorepo Layout
 
 ```text
-scheduler/
+chronosend/
 ├── package.json                         # Root Turborepo & npm workspaces scripts
 ├── turbo.json                           # Pipeline: build (^build), typecheck (^build), test (build), dev, clean
 ├── tsconfig.base.json                   # Strict ES2022 / NodeNext composite TypeScript base
@@ -63,7 +63,7 @@ scheduler/
 │   ├── terraform-aws/                   # Enterprise AWS Terraform Profile ($180.00/mo)
 │   │   ├── main.tf, variables.tf, outputs.tf
 │   │   ├── vpc.tf, security_groups.tf   # Multi-AZ VPC with isolated DB subnets
-│   │   ├── kms.tf                       # Envelope CMK (alias/schedulerbot-dek) + key rotation
+│   │   ├── kms.tf                       # Envelope CMK (alias/chronosend-dek) + key rotation
 │   │   ├── rds_aurora.tf                # Aurora PG 16 with pg_cron parameter group
 │   │   ├── alb.tf, waf.tf               # TLS 1.3 ALB + WAFv2 rate limiting on /webhooks/whatsapp
 │   │   ├── ecs.tf, ssm.tf               # Private Fargate tasks + SSM Session Manager
@@ -78,9 +78,9 @@ scheduler/
 │       └── test-pg-cron-10s.sql         # PostgreSQL 16 sub-minute 10s cron & advisory lock fallback
 │
 ├── apps/
-│   ├── api-gateway/                     # @scheduler/api-gateway — Fastify v5 webhook ingress (/webhooks/whatsapp, raw-body HMAC, auth, opt-out, anti-abuse, NLU, router, /metrics)
-│   ├── delivery-worker/                 # @scheduler/delivery-worker — 5-stage Hybrid Lifecycle & CAS lease engine + RAM zeroization + LeaseReaperFallbackLoop
-│   └── web-dashboard/                   # @scheduler/web-dashboard — [Phase 2 / M7 / EPIC-11] Quarantined dashboard shell
+│   ├── api-gateway/                     # @chronosend/api-gateway — Fastify v5 webhook ingress (/webhooks/whatsapp, raw-body HMAC, auth, opt-out, anti-abuse, NLU, router, /metrics)
+│   ├── delivery-worker/                 # @chronosend/delivery-worker — 5-stage Hybrid Lifecycle & CAS lease engine + RAM zeroization + LeaseReaperFallbackLoop
+│   └── web-dashboard/                   # @chronosend/web-dashboard — [Phase 2 / M7 / EPIC-11] Quarantined dashboard shell
 │
 ├── adapters/
 │   ├── whatsapp-cloud-api/              # [Phase 1 Active] Official Meta Cloud API v22.0 HTTP adapter + 5 reconciled en_US UTILITY templates
@@ -91,19 +91,19 @@ scheduler/
 │   └── webhook/                         # [Phase 2+ Backlog] Quarantined
 │
 ├── packages/
-│   ├── types/                           # @scheduler/types — Canonical 10-state FSM, ChannelType, job/receipt contracts
-│   ├── adapter-sdk/                     # @scheduler/adapter-sdk — IChannelAdapter port & ChannelCapabilities
-│   ├── adapter-registry/                # @scheduler/adapter-registry — Singleton IoC AdapterRegistry
-│   ├── adapter-test-kit/                # @scheduler/adapter-test-kit — Reusable adapter contract test suite
-│   ├── database/                        # @scheduler/database — PostgreSQL 16+ pg Pool, migrations (001/002/002b), LeaseReaper & 6 ACID/CAS repositories
-│   ├── crypto/                          # @scheduler/crypto — KMS single-use DEK envelope, AppDekKeyRing, 64-hex blind index & zeroizeBuffer
-│   ├── temporal/                        # @scheduler/temporal — TemporalEngine (IANA timezone & Phase-2 recurrence math)
-│   ├── logger/                          # @scheduler/logger — Pino structured JSON Logger with nested wildcard PII redaction
-│   └── config/                          # @scheduler/config — Zod-validated AppConfig (envSchema, loadConfig)
+│   ├── types/                           # @chronosend/types — Canonical 10-state FSM, ChannelType, job/receipt contracts
+│   ├── adapter-sdk/                     # @chronosend/adapter-sdk — IChannelAdapter port & ChannelCapabilities
+│   ├── adapter-registry/                # @chronosend/adapter-registry — Singleton IoC AdapterRegistry
+│   ├── adapter-test-kit/                # @chronosend/adapter-test-kit — Reusable adapter contract test suite
+│   ├── database/                        # @chronosend/database — PostgreSQL 16+ pg Pool, migrations (001/002/002b), LeaseReaper & 6 ACID/CAS repositories
+│   ├── crypto/                          # @chronosend/crypto — KMS single-use DEK envelope, AppDekKeyRing, 64-hex blind index & zeroizeBuffer
+│   ├── temporal/                        # @chronosend/temporal — TemporalEngine (IANA timezone & Phase-2 recurrence math)
+│   ├── logger/                          # @chronosend/logger — Pino structured JSON Logger with nested wildcard PII redaction
+│   └── config/                          # @chronosend/config — Zod-validated AppConfig (envSchema, loadConfig)
 │
 ├── tools/
-│   ├── create-adapter/                  # CLI scaffolder for new @scheduler/adapter-* workspaces (v4.4 plain-text defaults)
-│   └── typescript-config/               # @scheduler/typescript-config — Shared base.json & node.json tsconfigs
+│   ├── create-adapter/                  # CLI scaffolder for new @chronosend/adapter-* workspaces (v4.4 plain-text defaults)
+│   └── typescript-config/               # @chronosend/typescript-config — Shared base.json & node.json tsconfigs
 │
 ├── docker/
 │   ├── Dockerfile.postgres              # postgres:16-bookworm + postgresql-16-cron
@@ -200,7 +200,7 @@ Do **not** reintroduce any of the following—CI will fail immediately (`21 pack
 - **Banned clean scripts**: POSIX-only `rm -rf` in `package.json` `clean` scripts (use Node `fs.rmSync` for Windows/cross-platform compatibility).
 - **Banned code/SQL patterns** (outside `tests/`, `docs/`, `conversations/`):
   - `r2.cloudflarestorage.com`
-  - `@whiskeysockets/baileys` or `@scheduler/adapter-whatsapp-baileys`
+  - `@whiskeysockets/baileys` or `@chronosend/adapter-whatsapp-baileys`
   - Invalid duplicated SQL cast `'\E'\\x00'::bytea'::bytea` (must be `E'\\x00'::bytea`)
   - Low-entropy name hash SQL columns `sender_name_hash` or `recipient_name_hash`
 - **Milestone M1 IaC & FinOps Guardrails** (`infra/**`):
@@ -216,7 +216,7 @@ Validated at runtime by `loadConfig()` in `packages/config/src/config.ts` (Zod s
 | Group | Variables | Notes |
 | :--- | :--- | :--- |
 | **Runtime** | `NODE_ENV`, `LOG_LEVEL`, `PORT` (`3000`), `HOST` (`0.0.0.0`) | Standard Fastify/Logger settings |
-| **Database** | `DATABASE_URL` | `postgresql://scheduler:scheduler_secret@localhost:5432/scheduler_db` |
+| **Database** | `DATABASE_URL` | `postgresql://scheduler:scheduler_secret@localhost:5432/chronosend_db` |
 | **KMS & Crypto** | `KMS_KEY_ID`, `KMS_ENDPOINT_URL`, `PHONE_PEPPER`, `APP_DEK_CIPHERTEXT`, `APP_DEK_MAP` | `PHONE_PEPPER` >= 32 chars (64-hex in prod); `KMS_ENDPOINT_URL` points to MockAPI in local/CI |
 | **Meta Cloud API** | `META_GRAPH_API_BASE_URL`, `META_GRAPH_API_VERSION` (`v22.0`), `META_APP_SECRET`, `META_VERIFY_TOKEN`, `WABA_PHONE_NUMBER_ID`, `META_SYSTEM_USER_TOKEN` | Official Meta Graph API `v22.0` credentials |
 | **NLU & Mock** | `NLU_ENDPOINT_URL`, `MOCK_API_BASE_URL` | Local/CI defaults to `http://localhost:8080` |
@@ -239,7 +239,7 @@ Every channel adapter implements:
   - `scheduled_cancelled_v1`: 2 body params (`{{1}}` Recipient, `{{2}}` scheduled time)
   - `scheduled_relay_v1`: Consent-gated Bot Relay fallback template
 - **NLU (`POST /v1/parse-schedule`)**: Request `{ raw_text, timezone }`; response intent enum `["SCHEDULE_RELAY", "CANCEL_SCHEDULE", "OPT_OUT", "UNKNOWN"]` + `validation.{is_valid, missing_fields, errors}`.
-- **KMS Mock (`/kms/*`)**: Canonical fields `plaintext`, `ciphertext_blob`, `key_id` (`alias/schedulerbot-dek`).
+- **KMS Mock (`/kms/*`)**: Canonical fields `plaintext`, `ciphertext_blob`, `key_id` (`alias/chronosend-dek`).
 - **Test Isolation**: Concurrent CI / `k6` runs isolate state via `X-Test-Run-Id` header and `POST /mock/reset`.
 
 ---

@@ -1,6 +1,6 @@
-import { adapterRegistry } from '@scheduler/adapter-registry';
-import { Logger } from '@scheduler/logger';
-import { ScheduledMessageJob, DeliveryReceipt } from '@scheduler/types';
+import { adapterRegistry } from '@chronosend/adapter-registry';
+import { Logger } from '@chronosend/logger';
+import { ScheduledMessageJob, DeliveryReceipt } from '@chronosend/types';
 
 const logger = new Logger('DeliveryWorker');
 

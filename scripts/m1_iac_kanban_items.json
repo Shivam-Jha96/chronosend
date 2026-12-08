@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "repository": "Shivam-Jha96/scheduler",
+    "repository": "Shivam-Jha96/chronosend",
     "project_id": "PVT_kwHOATDjps4BrbmU",
     "milestone_m1_number": 2,
     "milestone_m1_title": "M1: Zero-Trust Edge, Crypto Foundation & Production DDL",
@@ -8,7 +8,7 @@
     "assignee": "Shivam-Jha96",
     "target_status": "In Review",
     "pr_number": 32,
-    "pr_url": "https://github.com/Shivam-Jha96/scheduler/pull/32"
+    "pr_url": "https://github.com/Shivam-Jha96/chronosend/pull/32"
   },
   "milestones": {
     "M0: Pre-Build Hygiene, V1.2 Purge & Errata Reconciliation": 1,
@@ -144,7 +144,7 @@
       "number": 27,
       "node_id": "I_kwDOVs6B1c8AAAABiuf_qg",
       "item_id": "PVTI_lAHOATDjps4BrbmUzhMFIN4",
-      "title": "[SUBTASK] [EP14-T1b.2] Author Terraform RDS Aurora PG 16 (pg_cron >= 1.5) & Cloud KMS CMK (alias/schedulerbot-dek)",
+      "title": "[SUBTASK] [EP14-T1b.2] Author Terraform RDS Aurora PG 16 (pg_cron >= 1.5) & Cloud KMS CMK (alias/chronosend-dek)",
       "parent_story": "#21 [STORY] [EP14-T1b] Implement Enterprise AWS Terraform Profile (VPC, ECS Fargate, Aurora PG16, KMS, ALB/WAF, SSM)",
       "parent_story_node_id": "I_kwDOVs6B1c8AAAABiubU5w",
       "assignee": "Shivam-Jha96",
@@ -205,6 +205,6 @@
     "item_id": "PVTI_lAHOATDjps4BrbmUzhMFrFk",
     "title": "feat(m1-iac): implement Dual-Profile Zero-Trust IaC, FinOps & Verification Suite (EPIC-14)",
     "status": "In Review",
-    "url": "https://github.com/Shivam-Jha96/scheduler/pull/32"
+    "url": "https://github.com/Shivam-Jha96/chronosend/pull/32"
   }
 }

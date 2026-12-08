@@ -1,5 +1,5 @@
 {
-  "name": "@scheduler/typescript-config",
+  "name": "@chronosend/typescript-config",
   "version": "1.0.0",
   "private": true,
   "license": "MIT",

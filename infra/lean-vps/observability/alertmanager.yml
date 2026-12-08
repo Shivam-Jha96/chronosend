@@ -1,0 +1,53 @@
+# ==============================================================================
+# Chronosend Model C v4.4 HYBRID — Alertmanager Configuration
+# Milestone M4 / EPIC-06 (#5) — Routes P1/P2/FinOps alerts to SRE webhooks
+# ==============================================================================
+
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: chronosend-default
+  group_by:
+    - alertname
+    - component
+    - severity
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers:
+        - severity = "P1"
+      receiver: chronosend-p1-pager
+      group_wait: 10s
+      repeat_interval: 30m
+    - matchers:
+        - severity =~ "P2|warning"
+      receiver: chronosend-p2-warning
+      group_wait: 1m
+      repeat_interval: 4h
+
+receivers:
+  - name: chronosend-default
+    webhook_configs:
+      - url: "http://127.0.0.1:9999/alerts"
+        send_resolved: true
+
+  - name: chronosend-p1-pager
+    webhook_configs:
+      - url: "http://127.0.0.1:9999/alerts/p1"
+        send_resolved: true
+
+  - name: chronosend-p2-warning
+    webhook_configs:
+      - url: "http://127.0.0.1:9999/alerts/p2"
+        send_resolved: true
+
+inhibit_rules:
+  # When the WABA circuit breaker is already tripped (P1), suppress the early-warning P2 trend alert.
+  - source_matchers:
+      - alertname = "WABACircuitBreakerTripped"
+    target_matchers:
+      - alertname = "WABAQualityDegradingTrend"
+    equal:
+      - component

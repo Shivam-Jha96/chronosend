@@ -1,7 +1,7 @@
-# SchedulerBot — Master Testing, QA & Benchmarking Strategy (`Model C v4.4 HYBRID`)
+# Chronosend — Master Testing, QA & Benchmarking Strategy (`Model C v4.4 HYBRID`)
 
 > **Version**: `4.4.0` (Supersedes `Master_Testing_QA_Benchmarking_Blueprint v2.1`)  
-> **Authoritative Alignment**: `SchedulerBot Implementation Plan & Milestones v2.0` (`2026-11-24`), `BRD-FRD-WAPP-SCHED-V2.0`, `Model C v4.4 HYBRID Final Specification`, `docs/contracts/mock_reconciliation_v4_4.md`  
+> **Authoritative Alignment**: `Chronosend Implementation Plan & Milestones v2.0` (`2026-11-24`), `BRD-FRD-WAPP-SCHED-V2.0`, `Model C v4.4 HYBRID Final Specification`, `docs/contracts/mock_reconciliation_v4_4.md`  
 > **Compliance Alignment**: ISO 27001 (Security), ISO 27701 (GDPR/DPDP Privacy & Crypto-Shredding), ISO 25010 (Reliability/Performance), ISO 42001 (AI/NLU Calibration & Governance), Meta WhatsApp Business Cloud API `v22.0` Policy
 
 ---
@@ -87,5 +87,5 @@ This strategy preserves the quantitative rigor of the earlier `v2.1` QA blueprin
 | **`M4`** | `S7`–`S8` | 1,000-iteration `[✅ I Sent It]` vs `T+10m` race (`0.000%` double-send); `k6` SLO suite green; `promtool test rules` 100%; 5 runbooks (`SOP-01`..`05`) tabletop drill; `5%` Canary `>= 48h` (`0` P0/P1, fallback `<= 25%`) -> `100%` GA. |
 | **`S9`** | `S9` | 14-day Hypercare (`0` P0/P1, live `24h` shred audit green) + signed **`M5` Recurrence Retention & Meta Privacy ADR**. |
 | **`M5`** | `S10`–`S11` | **39-case Luxon DST / month-end / leap-year / reboot-misfire suite** (`0.0` min drift); per-occurrence reset (`idempotency_key = ${series_id}:${seq}`); Phase-2 slash commands (`/list`, `/schedule --repeat`, `/edit`, `/cancel`, `/timezone`). |
-| **`M6`** | `S12`–`S13` | `IMessagingTransportAdapter` + `@scheduler/adapter-test-kit` 100% pass across `whatsapp-cloud-api`, `adapters/viber`, `adapters/discord`. |
+| **`M6`** | `S12`–`S13` | `IMessagingTransportAdapter` + `@chronosend/adapter-test-kit` 100% pass across `whatsapp-cloud-api`, `adapters/viber`, `adapters/discord`. |
 | **`M7`** | `S14`–`S16` | `adapters/line`, `adapters/signal` (QR JSON-RPC), `adapters/imessage`; Next.js Web Dashboard, bulk CSV quota checks, SSE/WS live updates, Stripe SaaS webhooks. |

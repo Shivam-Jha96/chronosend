@@ -2,7 +2,7 @@
 # Automates GitHub Projects v2 creation, Status configuration, and Backlog population
 
 $owner = "Shivam-Jha96"
-$repo = "Shivam-Jha96/scheduler"
+$repo = "Shivam-Jha96/chronosend"
 $projectTitle = "Omnichannel Message Scheduler Kanban"
 
 Write-Host "Creating GitHub Project v2: '$projectTitle' for owner '$owner'..."

@@ -1,9 +1,9 @@
-import type { AppDekKeyRing } from '@scheduler/crypto';
+import type { AppDekKeyRing } from '@chronosend/crypto';
 import {
   getUsersWithActiveAutoFallback,
   setGlobalCircuitBreaker,
-} from '@scheduler/database';
-import type { WhatsAppCloudApiAdapter } from '@scheduler/adapter-whatsapp-cloud-api';
+} from '@chronosend/database';
+import type { WhatsAppCloudApiAdapter } from '@chronosend/adapter-whatsapp-cloud-api';
 import type { DbPool } from './anti-abuse.service.js';
 
 export type QualityRating = 'GREEN' | 'YELLOW' | 'RED' | string;

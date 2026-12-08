@@ -1,8 +1,8 @@
 {
-  "name": "@scheduler/create-adapter",
+  "name": "@chronosend/create-adapter",
   "version": "1.0.0",
   "private": true,
-  "description": "Scaffolding CLI for creating new transport adapters in the scheduler monorepo",
+  "description": "Scaffolding CLI for creating new transport adapters in the chronosend monorepo",
   "bin": {
     "create-adapter": "./index.js"
   }

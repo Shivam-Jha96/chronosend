@@ -116,7 +116,8 @@ export class LeaseReaperFallbackLoop {
   constructor(
     private readonly pool: Pool,
     private readonly intervalMs = 10_000,
-    private readonly onError?: (err: unknown) => void
+    private readonly onError?: (err: unknown) => void,
+    private readonly onReaped?: (reapedCount: number) => void
   ) {}
 
   public start(): void {
@@ -125,6 +126,11 @@ export class LeaseReaperFallbackLoop {
       if (this.running) return;
       this.running = true;
       runAdvisoryLockLeaseReaper(this.pool)
+        .then((res) => {
+          if (res.reapedCount > 0) {
+            this.onReaped?.(res.reapedCount);
+          }
+        })
         .catch((err) => {
           this.onError?.(err);
         })

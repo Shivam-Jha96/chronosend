@@ -1,7 +1,7 @@
 # Application Load Balancer with TLS 1.3 Termination (FR-NET-01, FR-NET-04)
 
 resource "aws_lb" "ingress" {
-  name                       = "schedulerbot-alb"
+  name                       = "chronosend-alb"
   internal                   = false
   load_balancer_type         = "application"
   drop_invalid_header_fields = true
@@ -9,12 +9,12 @@ resource "aws_lb" "ingress" {
   subnets                    = aws_subnet.public[*].id
 
   tags = {
-    Name = "schedulerbot-alb"
+    Name = "chronosend-alb"
   }
 }
 
 resource "aws_lb_target_group" "api_gateway" {
-  name        = "schedulerbot-api-tg"
+  name        = "chronosend-api-tg"
   port        = 3000
   protocol    = "HTTP"
   vpc_id      = aws_vpc.main.id
@@ -32,7 +32,7 @@ resource "aws_lb_target_group" "api_gateway" {
   }
 
   tags = {
-    Name = "schedulerbot-api-tg"
+    Name = "chronosend-api-tg"
   }
 }
 
@@ -49,7 +49,7 @@ resource "aws_lb_listener" "https" {
 
     fixed_response {
       content_type = "application/json"
-      message_body = "{\"error\": \"Not Found\", \"message\": \"SchedulerBot Ingress Endpoint\"}"
+      message_body = "{\"error\": \"Not Found\", \"message\": \"Chronosend Ingress Endpoint\"}"
       status_code  = "404"
     }
   }

@@ -1,4 +1,4 @@
-import { MAX_PLAINTEXT_MESSAGE_LENGTH } from '@scheduler/adapter-sdk';
+import { MAX_PLAINTEXT_MESSAGE_LENGTH } from '@chronosend/adapter-sdk';
 
 export const TEMPLATE_LOCALE = 'en_US' as const;
 

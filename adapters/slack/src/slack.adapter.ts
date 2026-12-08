@@ -6,7 +6,7 @@ import {
   RecipientValidationResult, 
   DeliveryReceipt, 
   ScheduledMessageJob 
-} from '@scheduler/adapter-sdk';
+} from '@chronosend/adapter-sdk';
 
 export class SlackAdapter implements IChannelAdapter {
   readonly channelId = 'slack';

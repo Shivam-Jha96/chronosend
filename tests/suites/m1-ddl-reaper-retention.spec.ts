@@ -17,7 +17,7 @@ const sql002 = fs.readFileSync(path.join(MIGRATIONS_DIR, '002_pg_cron_reaper.sql
 const sql002b = fs.readFileSync(path.join(MIGRATIONS_DIR, '002b_retention_cron.sql'), 'utf8');
 
 describe('Milestone M1 — Core DDL (001), Bounded Lease Reaper (002) & 4-Tier Retention (002b) Contracts', () => {
-  it('001_v4_4_core_schema.sql defines the exact canonical 10-state FSM enum matching @scheduler/types', () => {
+  it('001_v4_4_core_schema.sql defines the exact canonical 10-state FSM enum matching @chronosend/types', () => {
     const enumBlockMatch = sql001.match(/CREATE TYPE scheduled_message_status AS ENUM\s*\(([\s\S]*?)\);/);
     expect(enumBlockMatch).not.toBeNull();
     const states = Array.from(enumBlockMatch![1].matchAll(/'([A-Z_]+)'/g)).map((m) => m[1]);
@@ -99,7 +99,7 @@ const runLivePg = process.env.PG_INTEGRATION_TEST === '1';
 describe.skipIf(!runLivePg)('Live PostgreSQL 16+ Integration — Migrations, EXPLAIN ANALYZE & <0.1ms B-Tree Benchmark', () => {
   const pool = new Pool({
     connectionString:
-      process.env.DATABASE_URL ?? 'postgresql://scheduler:scheduler_secret@localhost:5432/scheduler_db'
+      process.env.DATABASE_URL ?? 'postgresql://chronosend:chronosend_secret@localhost:5432/chronosend_db'
   });
 
   afterAll(async () => {
@@ -141,7 +141,7 @@ describe.skipIf(!runLivePg)('Live PostgreSQL 16+ Integration — Migrations, EXP
        SELECT
          $1::uuid, $2::text, E'\\\\x01',
          CASE WHEN g = 1 THEN $3::text ELSE md5(g::text) || md5((g * 7)::text) END,
-         E'\\\\x01', E'\\\\x01', E'\\\\x01', E'\\\\x01', 'alias/schedulerbot-dek',
+         E'\\\\x01', E'\\\\x01', E'\\\\x01', E'\\\\x01', 'alias/chronosend-dek',
          repeat('a', 64), 'https://wa.me/919123456789?text=hi',
          NOW() + INTERVAL '1 hour', NOW() + INTERVAL '50 minutes',
          'PENDING'::scheduled_message_status,

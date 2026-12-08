@@ -1,0 +1,243 @@
+{
+  "uid": "chronosend-m4-slos",
+  "title": "Chronosend M4 — Production SLOs & Hybrid Lifecycle",
+  "tags": ["chronosend", "m4", "slo", "whatsapp"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "SLO-1: T0 Dispatch Latency (p95 <= 1.0s)",
+      "gridPos": { "h": 4, "w": 5, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "chronosend-prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum(rate(scheduler_t0_dispatch_latency_seconds_bucket[1h])) by (le))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 0.75 },
+              { "color": "red", "value": 1.0 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "SLO-2: Opt-Out Latency (p99 <= 5.0s)",
+      "gridPos": { "h": 4, "w": 5, "x": 5, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "chronosend-prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.99, sum(rate(scheduler_opt_out_processing_duration_seconds_bucket[15m])) by (le))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 3.0 },
+              { "color": "red", "value": 5.0 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "SLO-3: Double-Send Blocks (24h)",
+      "gridPos": { "h": 4, "w": 5, "x": 10, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "chronosend-prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(scheduler_idempotency_conflicts_total{reason=\"already_confirmed_personal\"}[24h]))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "WABA Quality State",
+      "gridPos": { "h": 4, "w": 4, "x": 15, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "chronosend-prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(scheduler_waba_quality_state)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": { "text": "GREEN", "color": "green" },
+                "1": { "text": "YELLOW", "color": "yellow" },
+                "2": { "text": "RED", "color": "red" },
+                "-1": { "text": "UNKNOWN", "color": "orange" }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Reaper Lease Churn (1h)",
+      "gridPos": { "h": 4, "w": 5, "x": 19, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "chronosend-prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(scheduler_worker_lease_reclaimed_total[1h]))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 3 },
+              { "color": "red", "value": 6 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "5-Stage Hybrid Delivery Funnel (1h Rolling)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "chronosend-prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "Scheduled ({{mode}})",
+          "expr": "sum by (mode) (increase(scheduler_messages_scheduled_total[1h]))"
+        },
+        {
+          "refId": "B",
+          "legendFormat": "Personal P2P Confirmed ($0.00)",
+          "expr": "sum(increase(scheduler_personal_sends_confirmed_total[1h]))"
+        },
+        {
+          "refId": "C",
+          "legendFormat": "Bot Relay Fallback Dispatched",
+          "expr": "sum(increase(scheduler_bot_fallback_dispatched_total[1h]))"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "CAS Lease Claims & Idempotency Conflicts",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "chronosend-prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "Lease Claims/min",
+          "expr": "sum(rate(scheduler_worker_lease_claims_total[5m])) * 60"
+        },
+        {
+          "refId": "B",
+          "legendFormat": "Conflicts ({{reason}})",
+          "expr": "sum by (reason) (rate(scheduler_idempotency_conflicts_total[5m])) * 60"
+        },
+        {
+          "refId": "C",
+          "legendFormat": "Leases Reclaimed (1h)",
+          "expr": "sum(increase(scheduler_worker_lease_reclaimed_total[1h]))"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Meta Cloud API v22.0 Latency (p95 by Operation)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "chronosend-prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "p95 {{operation}}",
+          "expr": "histogram_quantile(0.95, sum by (le, operation) (rate(scheduler_meta_api_latency_seconds_bucket[5m])))"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Meta Errors & Two-Tier Opt-Out Cascades (15m)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "chronosend-prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "Meta Error {{code}}",
+          "expr": "sum by (code) (increase(scheduler_meta_errors_total[15m]))"
+        },
+        {
+          "refId": "B",
+          "legendFormat": "Opt-Out ({{tier}})",
+          "expr": "sum by (tier) (increase(scheduler_opt_out_total[15m]))"
+        },
+        {
+          "refId": "C",
+          "legendFormat": "Cascade Cancelled ({{tier}})",
+          "expr": "sum by (tier) (increase(scheduler_cascade_cancellations_total[15m]))"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "logs",
+      "title": "PII-Redacted Application Logs (Loki — 30d Tier-3)",
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 20 },
+      "datasource": { "type": "loki", "uid": "chronosend-loki" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{app=\"chronosend\"}"
+        }
+      ]
+    }
+  ]
+}
