@@ -2,7 +2,7 @@
 
 This directory contains pluggable channel adapters for the **Omnichannel Message Scheduler Platform**.
 
-Every integration operates as an **independent npm workspace package** and implements the universal `IChannelAdapter` contract defined in `@scheduler/adapter-sdk`.
+Every integration operates as an **independent npm workspace package** and implements the universal `IChannelAdapter` contract defined in `@chronosend/adapter-sdk`.
 
 ---
 
@@ -30,7 +30,7 @@ To add a new messaging service or app integration (e.g., Signal, Viber, Line, We
 3. **Verify Compliance via the Contract Test Kit**:
    In your adapter test file, run:
    ```typescript
-   import { runAdapterContractSuite } from '@scheduler/adapter-test-kit';
+   import { runAdapterContractSuite } from '@chronosend/adapter-test-kit';
    import { MyAdapter } from '../src/index.js';
 
    await runAdapterContractSuite(new MyAdapter(), {
@@ -48,9 +48,9 @@ To add a new messaging service or app integration (e.g., Signal, Viber, Line, We
 
 | Adapter Directory | Channel ID | Protocol / Transport | Type |
 | :--- | :--- | :--- | :--- |
-| [`whatsapp-baileys`](file:///d:/Dev/repos/scheduler/adapters/whatsapp-baileys) | `whatsapp-baileys` | Noise_XX WebSocket | Personal Companion Device |
-| [`whatsapp-cloud-api`](file:///d:/Dev/repos/scheduler/adapters/whatsapp-cloud-api) | `whatsapp-cloud-api` | Meta Graph REST API | Official Business (WABA) |
-| [`telegram`](file:///d:/Dev/repos/scheduler/adapters/telegram) | `telegram` | Telegram Bot API | Official Bot |
-| [`discord`](file:///d:/Dev/repos/scheduler/adapters/discord) | `discord` | Discord Gateway WebSocket (v10) | Bot Client |
-| [`slack`](file:///d:/Dev/repos/scheduler/adapters/slack) | `slack` | Slack Web API / Events | Workspace App |
-| [`webhook`](file:///d:/Dev/repos/scheduler/adapters/webhook) | `webhook` | HTTP POST JSON | Generic Webhook / Zapier |
+| [`whatsapp-baileys`](file:///d:/Dev/repos/chronosend/adapters/whatsapp-baileys) | `whatsapp-baileys` | Noise_XX WebSocket | Personal Companion Device |
+| [`whatsapp-cloud-api`](file:///d:/Dev/repos/chronosend/adapters/whatsapp-cloud-api) | `whatsapp-cloud-api` | Meta Graph REST API | Official Business (WABA) |
+| [`telegram`](file:///d:/Dev/repos/chronosend/adapters/telegram) | `telegram` | Telegram Bot API | Official Bot |
+| [`discord`](file:///d:/Dev/repos/chronosend/adapters/discord) | `discord` | Discord Gateway WebSocket (v10) | Bot Client |
+| [`slack`](file:///d:/Dev/repos/chronosend/adapters/slack) | `slack` | Slack Web API / Events | Workspace App |
+| [`webhook`](file:///d:/Dev/repos/chronosend/adapters/webhook) | `webhook` | HTTP POST JSON | Generic Webhook / Zapier |

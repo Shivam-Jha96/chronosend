@@ -1,4 +1,4 @@
-# Security Policy — SchedulerBot (Model C v4.4 HYBRID)
+# Security Policy — Chronosend (Model C v4.4 HYBRID)
 
 ## Supported Versions
 

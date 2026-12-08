@@ -1,7 +1,7 @@
 ﻿# scripts/create_epic_issues.ps1
-# Creates all 12 BRD/FRD Epics as GitHub Issues in Shivam-Jha96/scheduler
+# Creates all 12 BRD/FRD Epics as GitHub Issues in Shivam-Jha96/chronosend
 
-$repo = "Shivam-Jha96/scheduler"
+$repo = "Shivam-Jha96/chronosend"
 
 $epics = @(
   @{
@@ -197,7 +197,7 @@ Allows independent teams to author, test, and maintain channel adapters (WhatsAp
 - **Omnichannel Requirements**:
   - `OMNI-01`: Transport-Agnostic Core (`IMessagingTransportAdapter` contract)
   - `OMNI-02`: Polymorphic multi-account session store (`user_platform_sessions`)
-  - `OMNI-06`: Developer Extensibility SDK (`@scheduler/adapter-sdk`, `@scheduler/adapter-test-kit`, scaffolding CLI)
+  - `OMNI-06`: Developer Extensibility SDK (`@chronosend/adapter-sdk`, `@chronosend/adapter-test-kit`, scaffolding CLI)
 - **Packages**:
   - `packages/adapter-sdk`
   - `packages/adapter-registry`
@@ -208,7 +208,7 @@ Allows independent teams to author, test, and maintain channel adapters (WhatsAp
 - [ ] Standardized `IChannelAdapter` contract implemented by all adapter packages.
 - [ ] Inversion of Control `AdapterRegistry` resolves channel adapters dynamically at runtime.
 - [ ] Running `npm run create:adapter -- --name <channel>` generates fully compliant boilerplate.
-- [ ] `@scheduler/adapter-test-kit` validates contract compliance across all adapters.
+- [ ] `@chronosend/adapter-test-kit` validates contract compliance across all adapters.
 - [ ] Core scheduling modules have zero direct compile-time dependencies on specific transport libraries.
 "@
   },
@@ -233,7 +233,7 @@ Expands market reach to 1.1B Viber users and 200M Discord MAUs with zero account
 - [ ] Discord bot supports native `/schedule` slash commands with interactive time pickers.
 - [ ] Discord dispatches scheduled messages to channels, threads, and direct messages.
 - [ ] Viber bot handles inbound webhooks and delivers 1-to-1 reminders with rich keyboard carousels.
-- [ ] Both adapters achieve 100% pass rate in `@scheduler/adapter-test-kit` contract verification.
+- [ ] Both adapters achieve 100% pass rate in `@chronosend/adapter-test-kit` contract verification.
 "@
   },
   @{

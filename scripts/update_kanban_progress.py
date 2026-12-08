@@ -4,7 +4,7 @@ import subprocess
 import time
 import os
 
-REPO = "Shivam-Jha96/scheduler"
+REPO = "Shivam-Jha96/chronosend"
 
 COMMON_EVIDENCE = """### 🧪 Automated Verification Evidence:
 - **Zero-Storage & Zero-Public-Port Guardrails**: `npm run lint:v12-guard` **PASSED**
@@ -26,7 +26,7 @@ ISSUE_DELIVERABLES = {
         "scope": "Parent Epic for Milestone M1 Infrastructure-as-Code (IaC) Setup",
         "deliverables": [
             "`infra/lean-vps/` (Cloudflare QUIC tunnel, UFW hardening, Tailscale WireGuard FIDO2 MFA, PG16 + pg_cron >= 1.5, pgBackRest, Loki 30d TTL)",
-            "`infra/terraform-aws/` (Multi-AZ private VPC, isolated DB subnets, RDS Aurora PG16, Cloud KMS CMK `alias/schedulerbot-dek`, ALB/WAF rate-limiting, ECS Fargate, SSM endpoints, CloudWatch 30d TTL)",
+            "`infra/terraform-aws/` (Multi-AZ private VPC, isolated DB subnets, RDS Aurora PG16, Cloud KMS CMK `alias/chronosend-dek`, ALB/WAF rate-limiting, ECS Fargate, SSM endpoints, CloudWatch 30d TTL)",
             "`infra/finops/` (AWS budget alerts at 75%/90%, Prometheus fallback rate > 25% alert rule, Model C v4.4 unit-economics ledger)",
             "`infra/verification/` (Zero-port nmap audit, Anycast/Meta latency probes, sub-minute 10s pg_cron verification)",
             "`scripts/check-v12-guardrails.mjs` & `.github/workflows/ci.yml` (CI guardrails enforcing $0 CapEx, zero S3/R2 storage, zero open ports)",
@@ -38,7 +38,7 @@ ISSUE_DELIVERABLES = {
         "scope": "PostgreSQL 16 Engine Foundation, 10-State FSM, Sub-Minute pg_cron >= 1.5 & Regional Peering",
         "deliverables": [
             "`infra/verification/test-pg-cron-10s.sql`: Validates `uuid-ossp`, `pgcrypto`, `pg_cron >= 1.5`, sub-minute 10-second cron resolution, canonical bounded Lease Reaper SQL (`Erratum A.2 #7`), and `pg_try_advisory_lock(440010)` leader-elected worker fallback.",
-            "`infra/lean-vps/postgres/postgresql.conf`: PG 16 configuration with `shared_preload_libraries = 'pg_cron'`, `cron.database_name = 'scheduler_db'`, `cron.use_background_workers = on`.",
+            "`infra/lean-vps/postgres/postgresql.conf`: PG 16 configuration with `shared_preload_libraries = 'pg_cron'`, `cron.database_name = 'chronosend_db'`, `cron.use_background_workers = on`.",
             "`infra/lean-vps/postgres/install-pg16-cron.sh`: Automated Debian/Ubuntu installer for PG 16 and `postgresql-16-cron`.",
             "`infra/terraform-aws/rds_aurora.tf`: Aurora PostgreSQL 16 cluster with custom DB parameter group enabling `pg_cron`, `uuid-ossp`, `pgcrypto`.",
             "`infra/verification/probe-latency.sh`: Synthetic latency probe validating `< 15 ms` TCP/TLS Meta Graph API regional peering in Frankfurt/Ashburn."
@@ -78,7 +78,7 @@ ISSUE_DELIVERABLES = {
         "scope": "PostgreSQL 16, pg_cron >= 1.5 & pgBackRest Local Backup Scaffolding",
         "deliverables": [
             "`infra/lean-vps/postgres/install-pg16-cron.sh`: Script installing official PGDG PostgreSQL 16 and `postgresql-16-cron` on Debian/Ubuntu.",
-            "`infra/lean-vps/postgres/postgresql.conf`: Configures `shared_preload_libraries = 'pg_cron'`, `cron.database_name = 'scheduler_db'`, `cron.use_background_workers = on`, SCRAM-SHA-256.",
+            "`infra/lean-vps/postgres/postgresql.conf`: Configures `shared_preload_libraries = 'pg_cron'`, `cron.database_name = 'chronosend_db'`, `cron.use_background_workers = on`, SCRAM-SHA-256.",
             "`infra/lean-vps/postgres/pgbackrest.conf`: Daily full/incremental backups with AES-256-CBC encryption to local/attached storage (`$0.00` S3/R2 CapEx)."
         ]
     },
@@ -88,7 +88,7 @@ ISSUE_DELIVERABLES = {
         "deliverables": [
             "`infra/terraform-aws/main.tf`, `variables.tf`, `outputs.tf`: Root module with AWS provider `~> 5.0`.",
             "`infra/terraform-aws/vpc.tf` & `security_groups.tf`: Multi-AZ VPC, 2x Public (ALB), 2x Private App (ECS), 2x Isolated DB subnets. Layered SG chain.",
-            "`infra/terraform-aws/kms.tf`: Customer Managed Key (`alias/schedulerbot-dek`) with annual rotation and least-privilege key policy.",
+            "`infra/terraform-aws/kms.tf`: Customer Managed Key (`alias/chronosend-dek`) with annual rotation and least-privilege key policy.",
             "`infra/terraform-aws/rds_aurora.tf`: Aurora PostgreSQL 16 cluster with custom DB parameter group (`shared_preload_libraries = pg_cron`).",
             "`infra/terraform-aws/alb.tf` & `waf.tf`: ALB with HTTPS termination and WAFv2 rate-limiting on `/webhooks/whatsapp`.",
             "`infra/terraform-aws/ecs.tf` & `ssm.tf`: ECS Fargate cluster, API/Worker task definitions, and bastion-free AWS SSM Session Manager endpoints."
@@ -103,11 +103,11 @@ ISSUE_DELIVERABLES = {
         ]
     },
     27: {
-        "title": "[SUBTASK] [EP14-T1b.2] Author Terraform RDS Aurora PG 16 (pg_cron >= 1.5) & Cloud KMS CMK (alias/schedulerbot-dek)",
+        "title": "[SUBTASK] [EP14-T1b.2] Author Terraform RDS Aurora PG 16 (pg_cron >= 1.5) & Cloud KMS CMK (alias/chronosend-dek)",
         "scope": "Aurora PostgreSQL 16 Cluster & Cloud KMS Customer Managed Key",
         "deliverables": [
             "`infra/terraform-aws/rds_aurora.tf`: Aurora PG 16 cluster (`db.t4g.medium` / Serverless v2), parameter group enabling `pg_cron`, `uuid-ossp`, `pgcrypto`.",
-            "`infra/terraform-aws/kms.tf`: AWS KMS CMK (`alias/schedulerbot-dek`) with annual rotation and key policy granting `kms:GenerateDataKey` and `kms:Decrypt` exclusively to ECS task execution role."
+            "`infra/terraform-aws/kms.tf`: AWS KMS CMK (`alias/chronosend-dek`) with annual rotation and key policy granting `kms:GenerateDataKey` and `kms:Decrypt` exclusively to ECS task execution role."
         ]
     },
     28: {

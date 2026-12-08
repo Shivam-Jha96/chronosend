@@ -1,6 +1,6 @@
 <div align="center">
 
-# SchedulerBot — Model C v4.4 HYBRID
+# Chronosend — Model C v4.4 HYBRID
 
 **Official Meta WhatsApp Cloud API `v22.0` Message Scheduling Platform**  
 *Zero-cost `wa.me` P2P delivery + Consent-gated Bot Relay fallback, powered purely by PostgreSQL 16+ ACID state machines.*
@@ -25,7 +25,7 @@
 
 ## Architecture Overview
 
-**SchedulerBot (Model C v4.4 HYBRID)** combines **$0.00 personal peer-to-peer delivery** (via pre-generated `https://wa.me` deep links surfaced in interactive WhatsApp cards) with an **official, database-enforced, recipient-consent-gated Bot Relay fallback** (`scheduled_relay_v1`) over Meta Cloud API `v22.0`.
+**Chronosend (Model C v4.4 HYBRID)** combines **$0.00 personal peer-to-peer delivery** (via pre-generated `https://wa.me` deep links surfaced in interactive WhatsApp cards) with an **official, database-enforced, recipient-consent-gated Bot Relay fallback** (`scheduled_relay_v1`) over Meta Cloud API `v22.0`.
 
 ```mermaid
 flowchart LR
@@ -85,7 +85,7 @@ flowchart LR
 <summary><strong>Expand full repository directory tree</strong></summary>
 
 ```text
-scheduler/
+chronosend/
 ├── package.json                                 # Root Turborepo & npm workspaces scripts
 ├── turbo.json                                   # Task pipeline (build, typecheck, test, clean)
 ├── .env.example                                 # Model C v4.4 HYBRID environment template
@@ -187,7 +187,7 @@ bash infra/verification/verify-zero-ports.sh --dry-run
 bash infra/verification/probe-latency.sh --dry-run
 
 # PostgreSQL 16 10s pg_cron & advisory lock fallback verification
-psql -U scheduler -d scheduler_db -f infra/verification/test-pg-cron-10s.sql
+psql -U scheduler -d chronosend_db -f infra/verification/test-pg-cron-10s.sql
 ```
 
 </details>
