@@ -26,6 +26,7 @@ import {
   buildScheduledRelayTemplate
 } from '@chronosend/adapter-whatsapp-cloud-api';
 import { Logger } from '@chronosend/logger';
+import type { WorkerMetrics } from './metrics.js';
 
 export interface HybridLifecycleEngineDeps {
   pool: Pool;
@@ -35,6 +36,7 @@ export interface HybridLifecycleEngineDeps {
   workerId: string;
   batchSize?: number;
   logger?: Logger;
+  metrics?: WorkerMetrics;
   onZeroize?: (env: OpenedByteaEnvelope) => void;
   enableLeaseReaperFallback?: boolean;
   leaseReaperIntervalMs?: number;
@@ -87,6 +89,7 @@ export class HybridLifecycleEngine {
   private readonly workerId: string;
   private readonly batchSize: number;
   private readonly logger: Logger;
+  private readonly metrics?: WorkerMetrics;
   private readonly onZeroize?: (env: OpenedByteaEnvelope) => void;
   private readonly enableLeaseReaperFallback: boolean;
   private readonly leaseReaperIntervalMs: number;
@@ -104,6 +107,7 @@ export class HybridLifecycleEngine {
     this.workerId = deps.workerId;
     this.batchSize = deps.batchSize ?? 25;
     this.logger = deps.logger ?? new Logger('HybridLifecycleEngine');
+    this.metrics = deps.metrics;
     this.onZeroize = deps.onZeroize;
     this.enableLeaseReaperFallback = deps.enableLeaseReaperFallback ?? false;
     this.leaseReaperIntervalMs = deps.leaseReaperIntervalMs ?? 10_000;
@@ -202,6 +206,15 @@ export class HybridLifecycleEngine {
         });
 
         await this.adapter.sendTemplate(senderPhone, template, `${row.idempotency_key}:dispatch`);
+        const scheduledMs =
+          row.scheduled_at instanceof Date
+            ? row.scheduled_at.getTime()
+            : new Date(row.scheduled_at).getTime();
+        if (Number.isFinite(scheduledMs)) {
+          this.metrics?.t0DispatchLatencyHistogram.observe(
+            Math.max(0, (Date.now() - scheduledMs) / 1000)
+          );
+        }
         sent++;
       } catch (err) {
         this.logger.error(`Stage 3 dispatch card failed for message ${row.id}`, err as Error);
@@ -292,8 +305,33 @@ export class HybridLifecycleEngine {
       });
 
       if (!claimed) {
+        let conflictReason = 'cas_version_conflict';
+        if (typeof this.pool?.query === 'function') {
+          try {
+            const check = await this.pool.query<{
+              status: string;
+              personal_send_confirmed_at: Date | null;
+            }>(
+              'SELECT status, personal_send_confirmed_at FROM scheduled_messages WHERE id = $1',
+              [candidate.id]
+            );
+            const current = check.rows[0];
+            if (
+              current &&
+              (current.personal_send_confirmed_at !== null ||
+                current.status === 'SENT_VIA_PERSONAL')
+            ) {
+              conflictReason = 'already_confirmed_personal';
+            }
+          } catch {
+            // Keep default conflict reason if lookup fails
+          }
+        }
+        this.metrics?.idempotencyConflictsCounter.inc({ reason: conflictReason });
         continue;
       }
+
+      this.metrics?.leaseClaimsCounter.inc();
 
       let senderNameEnv: OpenedByteaEnvelope | null = null;
       let senderPhoneEnv: OpenedByteaEnvelope | null = null;
@@ -330,12 +368,15 @@ export class HybridLifecycleEngine {
           claimed.idempotency_key
         );
 
-        await completeBotRelayAndShred(this.pool, {
+        const completed = await completeBotRelayAndShred(this.pool, {
           messageId: claimed.id,
           workerId: this.workerId,
           metaMessageId: receipt.wamid
         });
 
+        if (completed) {
+          this.metrics?.botFallbackDispatchedCounter.inc();
+        }
         dispatched++;
       } catch (err) {
         failed++;
@@ -343,6 +384,9 @@ export class HybridLifecycleEngine {
         const errorCode = isMetaErr
           ? String(err.code || err.status)
           : 'BOT_RELAY_ERROR';
+        if (isMetaErr) {
+          this.metrics?.metaErrorsCounter.inc({ code: errorCode });
+        }
         const errorMessage = err instanceof Error ? err.message : String(err);
         const fbtraceId = isMetaErr ? err.fbtraceId : undefined;
         const permanent = isMetaErr ? err.status >= 400 && err.status < 500 && err.status !== 429 : false;
@@ -398,6 +442,9 @@ export class HybridLifecycleEngine {
         this.leaseReaperIntervalMs,
         (err: unknown) => {
           this.logger.error('Advisory-lock fallback lease reaper tick failed', err as Error);
+        },
+        (reapedCount: number) => {
+          this.metrics?.leaseReclaimedCounter.inc(reapedCount);
         }
       );
       this.reaperLoop.start();

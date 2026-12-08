@@ -33,6 +33,8 @@ echo "=== [4/5] Permitting administrative access ONLY on tailscale0 ==="
 ufw allow in on tailscale0 to any port 22 proto tcp comment 'Tailscale SSH Admin Access (FR-NET-02)'
 ufw allow in on tailscale0 to any port 5432 proto tcp comment 'Tailscale PostgreSQL Access (FR-NET-02)'
 ufw allow in on tailscale0 to any port 3100 proto tcp comment 'Tailscale Loki Log Query Access'
+ufw allow in on tailscale0 to any port 3001 proto tcp comment 'Tailscale Grafana OSS Observability UI'
+ufw allow in on tailscale0 to any port 9090 proto tcp comment 'Tailscale Prometheus UI Access'
 
 # Local loopback interface (inter-process communication)
 ufw allow in on lo to any comment 'Localhost Loopback'

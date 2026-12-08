@@ -79,3 +79,65 @@ jobs:
           DATABASE_URL: postgresql://chronosend:chronosend_secret@localhost:5432/chronosend_db
           PG_INTEGRATION_TEST: "1"
         run: npx vitest run tests/suites/m1-ddl-reaper-retention.spec.ts
+
+  verify-observability:
+    name: M4 Option A Observability (promtool, amtool, Compose & Grafana Provisioning)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Validate Docker Compose observability profiles
+        run: |
+          docker compose -f docker/docker-compose.yml --profile observability config --quiet
+          docker compose -f infra/lean-vps/observability/docker-compose.observability.yml config --quiet
+
+      - name: Validate Prometheus config, FinOps rules & promtool alert unit tests
+        run: |
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/infra/lean-vps/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro" \
+            -v "$PWD/tests/observability/scheduler_alerts.yml:/etc/prometheus/rules/scheduler_alerts.yml:ro" \
+            -v "$PWD/infra/finops/prometheus-finops.rules:/etc/prometheus/rules/prometheus-finops.rules:ro" \
+            prom/prometheus:v2.55.1 \
+            check config /etc/prometheus/prometheus.yml
+
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/tests/observability:/work:ro" \
+            -w /work \
+            prom/prometheus:v2.55.1 \
+            test rules /work/scheduler_alerts.test.yml
+
+      - name: Validate Alertmanager configuration (amtool)
+        run: |
+          docker run --rm --entrypoint amtool \
+            -v "$PWD/infra/lean-vps/observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro" \
+            prom/alertmanager:v0.27.0 \
+            check-config /etc/alertmanager/alertmanager.yml
+
+      - name: Validate Loki 30-day retention configuration
+        run: |
+          docker run --rm \
+            -v "$PWD/infra/lean-vps/logging/loki-config.yml:/etc/loki/local-config.yaml:ro" \
+            grafana/loki:3.1.1 \
+            -config.file=/etc/loki/local-config.yaml -verify-config
+
+      - name: Boot Option A observability stack and verify Grafana provisioning
+        run: |
+          trap 'docker compose -f docker/docker-compose.yml --profile observability down -v' EXIT
+          docker compose -f docker/docker-compose.yml --profile observability up -d
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:9090/-/ready >/dev/null \
+              && curl -fsS http://127.0.0.1:9093/-/ready >/dev/null \
+              && curl -fsS http://127.0.0.1:3001/api/health >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+
+          curl -fsS http://127.0.0.1:9090/-/ready
+          curl -fsS http://127.0.0.1:9093/-/ready
+          curl -fsS -u admin:chronosend-local-admin http://127.0.0.1:3001/api/datasources/uid/chronosend-prometheus >/dev/null
+          curl -fsS -u admin:chronosend-local-admin http://127.0.0.1:3001/api/datasources/uid/chronosend-loki >/dev/null
+          curl -fsS -u admin:chronosend-local-admin http://127.0.0.1:3001/api/dashboards/uid/chronosend-m4-slos >/dev/null
+          curl -fsS -u admin:chronosend-local-admin http://127.0.0.1:3001/api/dashboards/uid/chronosend-m4-finops >/dev/null

@@ -12,6 +12,7 @@ import { dbService } from '@chronosend/database';
 import { WhatsAppCloudApiAdapter } from '@chronosend/adapter-whatsapp-cloud-api';
 import { adapterRegistry } from '@chronosend/adapter-registry';
 import { Logger } from '@chronosend/logger';
+import { createGatewayMetrics } from './metrics.js';
 import { createServer } from './server.js';
 import { WabaQualityMonitorService } from './services/waba-quality-monitor.service.js';
 
@@ -50,12 +51,19 @@ export async function startGateway() {
   const kmsProvider = resolveKmsProvider(config);
   const kmsEnvelope = new KmsEnvelopeService(kmsProvider, config.KMS_KEY_ID);
 
+  const metrics = createGatewayMetrics();
   const metaBaseUrl = config.MOCK_API_BASE_URL ?? config.META_GRAPH_API_BASE_URL;
   const waAdapter = new WhatsAppCloudApiAdapter({
     baseUrl: metaBaseUrl,
     apiVersion: config.META_GRAPH_API_VERSION,
     phoneNumberId: config.WABA_PHONE_NUMBER_ID,
     systemUserToken: config.META_SYSTEM_USER_TOKEN,
+    onRequestMetric: (ev) => {
+      metrics.metaApiLatencyHistogram.observe({ operation: ev.operation }, ev.durationSeconds);
+      if (!ev.ok && ev.errorCode) {
+        metrics.metaErrorsCounter.inc({ code: ev.errorCode });
+      }
+    },
   });
 
   if (!adapterRegistry.has(waAdapter.channelId)) {
@@ -77,6 +85,7 @@ export async function startGateway() {
   );
 
   const { fastify } = await createServer({
+    metrics,
     whatsapp: {
       appSecret: config.META_APP_SECRET,
       verifyToken: config.META_VERIFY_TOKEN,

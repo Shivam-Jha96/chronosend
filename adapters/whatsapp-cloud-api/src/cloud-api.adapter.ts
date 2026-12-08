@@ -16,12 +16,20 @@ import type {
 
 export type FetchLike = typeof fetch;
 
+export interface MetaRequestMetricEvent {
+  operation: 'sendTemplate' | 'sendInteractiveButtons' | 'sendInteractiveList' | 'sendText' | 'getPhoneNumberQualityRating';
+  durationSeconds: number;
+  ok: boolean;
+  errorCode?: string;
+}
+
 export interface WhatsAppCloudApiConfig {
   baseUrl?: string;
   apiVersion?: string;
   phoneNumberId?: string;
   systemUserToken?: string;
   fetchImpl?: FetchLike;
+  onRequestMetric?: (event: MetaRequestMetricEvent) => void;
 }
 
 export interface MetaMessageResponse {
@@ -109,6 +117,7 @@ export class WhatsAppCloudApiAdapter implements IChannelAdapter {
   private phoneNumberId: string;
   private systemUserToken: string;
   private fetchImpl: FetchLike;
+  private onRequestMetric?: (event: MetaRequestMetricEvent) => void;
 
   constructor(config: WhatsAppCloudApiConfig = {}) {
     this.baseUrl = stripTrailingSlashes(
@@ -118,6 +127,7 @@ export class WhatsAppCloudApiAdapter implements IChannelAdapter {
     this.phoneNumberId = config.phoneNumberId ?? process.env.WABA_PHONE_NUMBER_ID ?? '';
     this.systemUserToken = config.systemUserToken ?? process.env.META_SYSTEM_USER_TOKEN ?? '';
     this.fetchImpl = config.fetchImpl ?? globalThis.fetch;
+    this.onRequestMetric = config.onRequestMetric;
   }
 
   async initialize(accountConfig: ChannelAccountConfig): Promise<void> {
@@ -177,14 +187,17 @@ export class WhatsAppCloudApiAdapter implements IChannelAdapter {
     templatePayload: MetaTemplatePayload,
     idempotencyKey: string
   ): Promise<{ wamid: string }> {
-    return this.postMessage({
-      messaging_product: 'whatsapp',
-      recipient_type: 'individual',
-      to: toE164,
-      type: 'template',
-      template: templatePayload,
-      biz_opaque_callback_data: idempotencyKey
-    });
+    return this.postMessage(
+      {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: toE164,
+        type: 'template',
+        template: templatePayload,
+        biz_opaque_callback_data: idempotencyKey
+      },
+      'sendTemplate'
+    );
   }
 
   async sendInteractiveButtons(
@@ -207,7 +220,7 @@ export class WhatsAppCloudApiAdapter implements IChannelAdapter {
     if (idempotencyKey) {
       payload.biz_opaque_callback_data = idempotencyKey;
     }
-    return this.postMessage(payload);
+    return this.postMessage(payload, 'sendInteractiveButtons');
   }
 
   async sendInteractiveList(
@@ -234,7 +247,7 @@ export class WhatsAppCloudApiAdapter implements IChannelAdapter {
     if (idempotencyKey) {
       payload.biz_opaque_callback_data = idempotencyKey;
     }
-    return this.postMessage(payload);
+    return this.postMessage(payload, 'sendInteractiveList');
   }
 
   async sendText(toE164: string, text: string, idempotencyKey?: string): Promise<{ wamid: string }> {
@@ -257,47 +270,82 @@ export class WhatsAppCloudApiAdapter implements IChannelAdapter {
     if (idempotencyKey) {
       payload.biz_opaque_callback_data = idempotencyKey;
     }
-    return this.postMessage(payload);
+    return this.postMessage(payload, 'sendText');
   }
 
   async getPhoneNumberQualityRating(): Promise<string> {
+    const startNs = process.hrtime.bigint();
     const url = `${this.baseUrl}/${this.apiVersion}/${this.phoneNumberId}?fields=quality_rating`;
-    const response = await this.fetchImpl(url, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${this.systemUserToken}`
+    try {
+      const response = await this.fetchImpl(url, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${this.systemUserToken}`
+        }
+      });
+
+      if (!response.ok) {
+        await this.throwMetaApiError(response);
       }
-    });
 
-    if (!response.ok) {
-      await this.throwMetaApiError(response);
+      const data = (await response.json()) as MetaQualityRatingResponse;
+      this.onRequestMetric?.({
+        operation: 'getPhoneNumberQualityRating',
+        durationSeconds: Number(process.hrtime.bigint() - startNs) / 1e9,
+        ok: true
+      });
+      return data.quality_rating ?? 'UNKNOWN';
+    } catch (err) {
+      this.onRequestMetric?.({
+        operation: 'getPhoneNumberQualityRating',
+        durationSeconds: Number(process.hrtime.bigint() - startNs) / 1e9,
+        ok: false,
+        errorCode: err instanceof MetaApiError ? String(err.code) : undefined
+      });
+      throw err;
     }
-
-    const data = (await response.json()) as MetaQualityRatingResponse;
-    return data.quality_rating ?? 'UNKNOWN';
   }
 
-  private async postMessage(body: Record<string, unknown>): Promise<{ wamid: string }> {
+  private async postMessage(
+    body: Record<string, unknown>,
+    operation: MetaRequestMetricEvent['operation'] = 'sendText'
+  ): Promise<{ wamid: string }> {
+    const startNs = process.hrtime.bigint();
     const url = `${this.baseUrl}/${this.apiVersion}/${this.phoneNumberId}/messages`;
-    const response = await this.fetchImpl(url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${this.systemUserToken}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(body)
-    });
+    try {
+      const response = await this.fetchImpl(url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.systemUserToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(body)
+      });
 
-    if (!response.ok) {
-      await this.throwMetaApiError(response);
-    }
+      if (!response.ok) {
+        await this.throwMetaApiError(response);
+      }
 
-    const data = (await response.json()) as MetaMessageResponse;
-    const wamid = data.messages?.[0]?.id;
-    if (!wamid) {
-      throw new Error('Meta Cloud API response did not include messages[0].id (wamid)');
+      const data = (await response.json()) as MetaMessageResponse;
+      const wamid = data.messages?.[0]?.id;
+      if (!wamid) {
+        throw new Error('Meta Cloud API response did not include messages[0].id (wamid)');
+      }
+      this.onRequestMetric?.({
+        operation,
+        durationSeconds: Number(process.hrtime.bigint() - startNs) / 1e9,
+        ok: true
+      });
+      return { wamid };
+    } catch (err) {
+      this.onRequestMetric?.({
+        operation,
+        durationSeconds: Number(process.hrtime.bigint() - startNs) / 1e9,
+        ok: false,
+        errorCode: err instanceof MetaApiError ? String(err.code) : undefined
+      });
+      throw err;
     }
-    return { wamid };
   }
 
   private async throwMetaApiError(response: Response): Promise<never> {
