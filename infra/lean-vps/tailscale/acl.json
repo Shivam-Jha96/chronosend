@@ -34,7 +34,13 @@
     {
       "action": "accept",
       "src": ["group:sre-admins"],
-      "dst": ["tag:chronosend-prod:22", "tag:chronosend-prod:5432", "tag:chronosend-prod:3100"]
+      "dst": [
+        "tag:chronosend-prod:22",
+        "tag:chronosend-prod:5432",
+        "tag:chronosend-prod:3100",
+        "tag:chronosend-prod:3001",
+        "tag:chronosend-prod:9090"
+      ]
     }
   ],
 

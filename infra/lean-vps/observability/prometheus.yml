@@ -1,0 +1,45 @@
+# ==============================================================================
+# Chronosend Model C v4.4 HYBRID — Prometheus Scrape & Alerting Configuration
+# Milestone M4 / EPIC-06 (#5) — Option A Self-Hosted Observability ($0.00/mo)
+# ==============================================================================
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    service: chronosend
+    architecture: model-c-v4.4-hybrid
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - alertmanager:9093
+
+rule_files:
+  - /etc/prometheus/rules/scheduler_alerts.yml
+  - /etc/prometheus/rules/prometheus-finops.rules
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets:
+          - localhost:9090
+
+  - job_name: chronosend-api-gateway
+    metrics_path: /metrics
+    scrape_interval: 10s
+    static_configs:
+      - targets:
+          - host.docker.internal:3000
+        labels:
+          component: api-gateway
+
+  - job_name: chronosend-delivery-worker
+    metrics_path: /metrics
+    scrape_interval: 10s
+    static_configs:
+      - targets:
+          - host.docker.internal:9101
+        labels:
+          component: delivery-worker

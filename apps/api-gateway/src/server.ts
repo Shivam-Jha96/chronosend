@@ -1,32 +1,27 @@
 import Fastify from 'fastify';
 import rawBodyPlugin from 'fastify-raw-body';
-import { Counter, Gauge, Registry, collectDefaultMetrics } from 'prom-client';
+import { Registry } from 'prom-client';
 import { loadConfig } from '@chronosend/config';
 import { Logger } from '@chronosend/logger';
 import { adapterRegistry } from '@chronosend/adapter-registry';
 import {
+  createGatewayMetrics,
+  qualityRatingToNumeric,
+  type GatewayMetrics,
+} from './metrics.js';
+import {
   registerWhatsAppWebhookRoutes,
   type WhatsAppRoutesConfig,
 } from './webhooks/whatsapp.routes.js';
+
+export { createGatewayMetrics, qualityRatingToNumeric, type GatewayMetrics };
 
 const logger = new Logger('APIGateway');
 
 export interface CreateServerDeps {
   whatsapp?: Omit<WhatsAppRoutesConfig, 'onAsyncError'>;
   metricsRegistry?: Registry;
-}
-
-function qualityRatingToNumeric(rating: string): number {
-  switch (rating.toUpperCase()) {
-    case 'GREEN':
-      return 2;
-    case 'YELLOW':
-      return 1;
-    case 'RED':
-      return 0;
-    default:
-      return -1;
-  }
+  metrics?: GatewayMetrics;
 }
 
 export async function createServer(deps?: CreateServerDeps) {
@@ -40,31 +35,19 @@ export async function createServer(deps?: CreateServerDeps) {
     runFirst: true,
   });
 
-  const registry = deps?.metricsRegistry ?? new Registry();
-  if (!deps?.metricsRegistry) {
-    collectDefaultMetrics({ register: registry });
-  }
-
-  const optOutCounter = new Counter({
-    name: 'scheduler_opt_out_total',
-    help: 'Total number of opt-outs processed by tier',
-    labelNames: ['tier'] as const,
-    registers: [registry],
-  });
-
-  const metaErrorsCounter = new Counter({
-    name: 'scheduler_meta_errors_total',
-    help: 'Total Meta Cloud API delivery status error codes observed on webhooks',
-    labelNames: ['code'] as const,
-    registers: [registry],
-  });
-
-  const wabaQualityGauge = new Gauge({
-    name: 'scheduler_waba_quality_state',
-    help: 'Current WABA phone number quality state (2=GREEN, 1=YELLOW, 0=RED, -1=UNKNOWN)',
-    registers: [registry],
-  });
-  wabaQualityGauge.set(2);
+  const metrics = deps?.metrics ?? createGatewayMetrics(deps?.metricsRegistry);
+  const {
+    registry,
+    messagesScheduledCounter,
+    personalSendsConfirmedCounter,
+    optOutCounter,
+    cascadeCancellationsCounter,
+    idempotencyConflictsCounter,
+    optOutDurationHistogram,
+    metaApiLatencyHistogram,
+    metaErrorsCounter,
+    wabaQualityGauge,
+  } = metrics;
 
   // Health check endpoint
   fastify.get('/health', async () => {
@@ -91,6 +74,22 @@ export async function createServer(deps?: CreateServerDeps) {
           optOutCounter.inc({ tier });
           deps.whatsapp?.routerDeps.onOptOutMetric?.(tier);
         },
+        onCascadeCancelled: (tier, count) => {
+          cascadeCancellationsCounter.inc({ tier }, count);
+          deps.whatsapp?.routerDeps.onCascadeCancelled?.(tier, count);
+        },
+        onOptOutDuration: (tier, durationSeconds) => {
+          optOutDurationHistogram.observe({ tier }, durationSeconds);
+          deps.whatsapp?.routerDeps.onOptOutDuration?.(tier, durationSeconds);
+        },
+        onScheduleCreated: (mode) => {
+          messagesScheduledCounter.inc({ mode });
+          deps.whatsapp?.routerDeps.onScheduleCreated?.(mode);
+        },
+        onPersonalSendConfirmed: () => {
+          personalSendsConfirmedCounter.inc();
+          deps.whatsapp?.routerDeps.onPersonalSendConfirmed?.();
+        },
       },
       onMetaErrorMetric: (code) => {
         metaErrorsCounter.inc({ code });
@@ -99,6 +98,10 @@ export async function createServer(deps?: CreateServerDeps) {
       onQualityRatingChange: (rating) => {
         wabaQualityGauge.set(qualityRatingToNumeric(rating));
         deps.whatsapp?.onQualityRatingChange?.(rating);
+      },
+      onIdempotencyConflict: (reason) => {
+        idempotencyConflictsCounter.inc({ reason });
+        deps.whatsapp?.onIdempotencyConflict?.(reason);
       },
       onAsyncError: (err) => {
         logger.error('Async webhook processing error', err);
@@ -148,7 +151,14 @@ export async function createServer(deps?: CreateServerDeps) {
   return {
     fastify,
     config,
+    metrics,
+    messagesScheduledCounter,
+    personalSendsConfirmedCounter,
     optOutCounter,
+    cascadeCancellationsCounter,
+    idempotencyConflictsCounter,
+    optOutDurationHistogram,
+    metaApiLatencyHistogram,
     metaErrorsCounter,
     wabaQualityGauge,
     registry,

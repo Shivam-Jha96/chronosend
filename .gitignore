@@ -46,6 +46,8 @@ docs/*
 !docs/README*.md
 !docs/contracts/
 !docs/contracts/**
+!docs/runbooks/
+!docs/runbooks/**
 !README.md
 !**/README.md
 downloaded_docs/

@@ -77,6 +77,10 @@ export interface InboundRouterDeps {
   blindIndexPepper?: string;
   fetchImpl?: FetchLike;
   onOptOutMetric?: (tier: 'GLOBAL' | 'PER_SENDER') => void;
+  onCascadeCancelled?: (tier: 'GLOBAL' | 'PER_SENDER', count: number) => void;
+  onOptOutDuration?: (tier: 'GLOBAL' | 'PER_SENDER', durationSeconds: number) => void;
+  onScheduleCreated?: (mode: string) => void;
+  onPersonalSendConfirmed?: () => void;
 }
 
 function extractPhoneFromContactCards(contacts?: InboundContactCard[]): {
@@ -186,11 +190,15 @@ export async function routeInboundWhatsAppMessage(
       buttonId.startsWith('SENT_VIA_PERSONAL:') ||
       buttonId === 'BTN_CONFIRM_SENT'
     ) {
-      if (buttonId.startsWith('SENT_VIA_PERSONAL:')) {
-        const scheduleId = buttonId.slice('SENT_VIA_PERSONAL:'.length);
-        await confirmPersonalSend(deps.pool, scheduleId, user.id);
-      } else {
-        await confirmLatestPersonalSend(deps.pool, user.id);
+      const confirmed = buttonId.startsWith('SENT_VIA_PERSONAL:')
+        ? await confirmPersonalSend(
+            deps.pool,
+            buttonId.slice('SENT_VIA_PERSONAL:'.length),
+            user.id,
+          )
+        : await confirmLatestPersonalSend(deps.pool, user.id);
+      if (confirmed) {
+        deps.onPersonalSendConfirmed?.();
       }
       await deps.adapter.sendText(
         senderE164,
