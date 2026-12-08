@@ -11,7 +11,7 @@ tests:
         values: '0+1x7 7x10'
       # WABA quality transitions GREEN (0) -> RED (2) at minute 5 -> fires WABACircuitBreakerTripped
       - series: 'scheduler_waba_quality_state'
-        values: '0x5 2x10'
+        values: '0x4 2x10'
       # CAS blocked a double-send attempt at minute 3 -> fires DoubleSendAttemptBlocked
       - series: 'scheduler_idempotency_conflicts_total{reason="already_confirmed_personal"}'
         values: '0x3 1x10'
