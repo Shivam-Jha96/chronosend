@@ -1,9 +1,9 @@
 import Fastify from 'fastify';
 import rawBodyPlugin from 'fastify-raw-body';
 import { Counter, Gauge, Registry, collectDefaultMetrics } from 'prom-client';
-import { loadConfig } from '@scheduler/config';
-import { Logger } from '@scheduler/logger';
-import { adapterRegistry } from '@scheduler/adapter-registry';
+import { loadConfig } from '@chronosend/config';
+import { Logger } from '@chronosend/logger';
+import { adapterRegistry } from '@chronosend/adapter-registry';
 import {
   registerWhatsAppWebhookRoutes,
   type WhatsAppRoutesConfig,

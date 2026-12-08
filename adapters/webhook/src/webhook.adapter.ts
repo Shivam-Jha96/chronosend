@@ -6,7 +6,7 @@ import {
   RecipientValidationResult, 
   DeliveryReceipt, 
   ScheduledMessageJob 
-} from '@scheduler/adapter-sdk';
+} from '@chronosend/adapter-sdk';
 
 export class GenericWebhookAdapter implements IChannelAdapter {
   readonly channelId = 'webhook';

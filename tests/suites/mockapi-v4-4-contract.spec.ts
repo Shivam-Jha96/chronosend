@@ -90,7 +90,7 @@ describe('Model C v4.4 HYBRID — MockAPI 8-Delta Contract & Meta v22.0 Template
     expect(payloads.kms_operations.encrypt.request).toHaveProperty('plaintext');
     expect(payloads.kms_operations.encrypt.request).not.toHaveProperty('plaintext_b64');
     expect(payloads.kms_operations.decrypt.request).toHaveProperty('ciphertext_blob');
-    expect(payloads.kms_operations.decrypt.request.key_id).toBe('alias/schedulerbot-dek');
+    expect(payloads.kms_operations.decrypt.request.key_id).toBe('alias/chronosend-dek');
 
     // 6.8: Simulation uses sender_e164 / text / keyword + X-Test-Run-Id isolation
     expect(payloads.simulation_harness.isolation_headers).toHaveProperty('X-Test-Run-Id');

@@ -5,7 +5,7 @@ import {
   HealthStatus,
   RecipientValidationResult,
   WebhookProcessResult
-} from '@scheduler/types';
+} from '@chronosend/types';
 import { ChannelCapabilities } from './capabilities.js';
 
 export interface IChannelAdapter {

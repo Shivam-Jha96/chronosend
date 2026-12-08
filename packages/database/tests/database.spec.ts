@@ -8,7 +8,7 @@ import {
   runAdvisoryLockLeaseReaper
 } from '../src/index.js';
 
-describe('@scheduler/database — Migrator & Advisory-Lock Lease Reaper Unit Tests', () => {
+describe('@chronosend/database — Migrator & Advisory-Lock Lease Reaper Unit Tests', () => {
   it('loads ordered SQL migrations (001, 002, 002b) with deterministic SHA-256 checksums', () => {
     const migrations = loadMigrationFiles();
     const ids = migrations.map((m) => m.id);

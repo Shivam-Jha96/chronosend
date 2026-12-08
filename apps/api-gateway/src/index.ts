@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { loadConfig, type AppConfig } from '@scheduler/config';
+import { loadConfig, type AppConfig } from '@chronosend/config';
 import {
   AppDekKeyRing,
   AwsKmsProvider,
@@ -7,11 +7,11 @@ import {
   KmsEnvelopeService,
   LocalDevKmsProvider,
   type KmsProvider,
-} from '@scheduler/crypto';
-import { dbService } from '@scheduler/database';
-import { WhatsAppCloudApiAdapter } from '@scheduler/adapter-whatsapp-cloud-api';
-import { adapterRegistry } from '@scheduler/adapter-registry';
-import { Logger } from '@scheduler/logger';
+} from '@chronosend/crypto';
+import { dbService } from '@chronosend/database';
+import { WhatsAppCloudApiAdapter } from '@chronosend/adapter-whatsapp-cloud-api';
+import { adapterRegistry } from '@chronosend/adapter-registry';
+import { Logger } from '@chronosend/logger';
 import { createServer } from './server.js';
 import { WabaQualityMonitorService } from './services/waba-quality-monitor.service.js';
 
@@ -26,7 +26,7 @@ export function resolveAppDekKeyRing(config: AppConfig): AppDekKeyRing {
   }
   const devDek = crypto
     .createHash('sha256')
-    .update('schedulerbot-local-dev-app-dek-v1')
+    .update('chronosend-local-dev-app-dek-v1')
     .digest();
   return new AppDekKeyRing({ 1: devDek }, 1);
 }

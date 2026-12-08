@@ -3,25 +3,25 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.postgres
-    container_name: scheduler-postgres
+    container_name: chronosend-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: scheduler
-      POSTGRES_PASSWORD: scheduler_secret
-      POSTGRES_DB: scheduler_db
+      POSTGRES_USER: chronosend
+      POSTGRES_PASSWORD: chronosend_secret
+      POSTGRES_DB: chronosend_db
     command:
       - "postgres"
       - "-c"
       - "shared_preload_libraries=pg_cron"
       - "-c"
-      - "cron.database_name=scheduler_db"
+      - "cron.database_name=chronosend_db"
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U scheduler -d scheduler_db"]
+      test: ["CMD-SHELL", "pg_isready -U chronosend -d chronosend_db"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -32,7 +32,7 @@ services:
   mockapi-server:
     profiles: ["mock"]
     image: ${MOCK_API_IMAGE:-ghcr.io/shivam-jha96/mockapi-server:latest}
-    container_name: scheduler-mockapi
+    container_name: chronosend-mockapi
     restart: unless-stopped
     environment:
       APP_SECRET: ${META_APP_SECRET:-dev-meta-app-secret}

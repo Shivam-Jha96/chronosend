@@ -1,4 +1,4 @@
-name: CI — SchedulerBot Model C v4.4 HYBRID
+name: CI — Chronosend Model C v4.4 HYBRID
 
 on:
   push:
@@ -64,7 +64,7 @@ jobs:
         run: |
           docker compose -f docker/docker-compose.yml up -d postgres
           for i in $(seq 1 30); do
-            if docker exec scheduler-postgres pg_isready -U scheduler -d scheduler_db; then
+            if docker exec chronosend-postgres pg_isready -U chronosend -d chronosend_db; then
               break
             fi
             sleep 2
@@ -72,10 +72,10 @@ jobs:
 
       - name: Verify pg_cron >= 1.5 & Bounded Lease Reaper SQL
         run: |
-          docker exec -i scheduler-postgres psql -U scheduler -d scheduler_db < infra/verification/test-pg-cron-10s.sql
+          docker exec -i chronosend-postgres psql -U chronosend -d chronosend_db < infra/verification/test-pg-cron-10s.sql
 
       - name: Run Live PostgreSQL 16 Migration, EXPLAIN ANALYZE & <0.1ms B-Tree Suite
         env:
-          DATABASE_URL: postgresql://scheduler:scheduler_secret@localhost:5432/scheduler_db
+          DATABASE_URL: postgresql://chronosend:chronosend_secret@localhost:5432/chronosend_db
           PG_INTEGRATION_TEST: "1"
         run: npx vitest run tests/suites/m1-ddl-reaper-retention.spec.ts

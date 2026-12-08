@@ -29,7 +29,7 @@ function createMemorySink(): { sink: Writable; lines: string[] } {
   return { sink, lines };
 }
 
-describe('@scheduler/logger — EP13-T2 Pino Wildcard Redaction & E.164 Stream Scrubber', () => {
+describe('@chronosend/logger — EP13-T2 Pino Wildcard Redaction & E.164 Stream Scrubber', () => {
   it('redacts all nested PII keys and scrubs inline E.164 numbers from canonical v4.4 vector payload', () => {
     const { sink, lines } = createMemorySink();
     const pinoLog = createPinoLogger({
@@ -86,7 +86,7 @@ describe('@scheduler/logger — EP13-T2 Pino Wildcard Redaction & E.164 Stream S
 
   it('supports childLogger and logAudit structured helpers', () => {
     const { sink, lines } = createMemorySink();
-    const root = createPinoLogger({ service: 'scheduler-core', destination: sink });
+    const root = createPinoLogger({ service: 'chronosend-core', destination: sink });
     const child = childLogger({ trace_id: 'tr-999', jobId: 'job-42' }, root);
 
     logAudit('CONSENT_OPT_OUT', { recipientId: '+919876543210', tier: 'GLOBAL' }, child);

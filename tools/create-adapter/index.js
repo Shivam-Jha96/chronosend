@@ -31,9 +31,9 @@ fs.mkdirSync(path.join(targetDir, 'test'), { recursive: true });
 
 // 1. package.json
 const pkgJson = {
-  name: `@scheduler/adapter-${name}`,
+  name: `@chronosend/adapter-${name}`,
   version: '1.0.0',
-  description: `${display} adapter for SchedulerBot Omnichannel Platform`,
+  description: `${display} adapter for Chronosend Omnichannel Platform`,
   main: './dist/index.js',
   types: './dist/index.d.ts',
   scripts: {
@@ -43,11 +43,11 @@ const pkgJson = {
     clean: 'node -e "for(const p of [\'dist\',\'tsconfig.tsbuildinfo\'])require(\'fs\').rmSync(p,{recursive:true,force:true})"'
   },
   dependencies: {
-    '@scheduler/adapter-sdk': '*',
-    '@scheduler/types': '*'
+    '@chronosend/adapter-sdk': '*',
+    '@chronosend/types': '*'
   },
   devDependencies: {
-    '@scheduler/typescript-config': '*',
+    '@chronosend/typescript-config': '*',
     typescript: '^5.7.3'
   }
 };
@@ -55,7 +55,7 @@ fs.writeFileSync(path.join(targetDir, 'package.json'), JSON.stringify(pkgJson, n
 
 // 2. tsconfig.json
 const tsconfig = {
-  extends: '@scheduler/typescript-config/node.json',
+  extends: '@chronosend/typescript-config/node.json',
   include: ['src/**/*'],
   compilerOptions: {
     outDir: 'dist',
@@ -75,7 +75,7 @@ const adapterCode = `import {
   DeliveryReceipt,
   ScheduledMessageJob,
   MAX_PLAINTEXT_MESSAGE_LENGTH
-} from '@scheduler/adapter-sdk';
+} from '@chronosend/adapter-sdk';
 
 export class ${pascalName}Adapter implements IChannelAdapter {
   readonly channelId = '${name}';
@@ -141,4 +141,4 @@ fs.writeFileSync(path.join(targetDir, 'src', `${name}.adapter.ts`), adapterCode)
 const indexCode = `export * from './${name}.adapter.js';\n`;
 fs.writeFileSync(path.join(targetDir, 'src', 'index.ts'), indexCode);
 
-console.log(`Successfully scaffolded new adapter "@scheduler/adapter-${name}" at adapters/${name}`);
+console.log(`Successfully scaffolded new adapter "@chronosend/adapter-${name}" at adapters/${name}`);

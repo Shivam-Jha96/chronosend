@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import { computeContentSha256 } from '@scheduler/crypto';
-import { tryRecordInboundWebhookEvent } from '@scheduler/database';
+import { computeContentSha256 } from '@chronosend/crypto';
+import { tryRecordInboundWebhookEvent } from '@chronosend/database';
 import {
   isTimestampWithinReplayWindow,
   verifyMetaSignature,

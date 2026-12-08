@@ -7,7 +7,7 @@ import {
   DeliveryReceipt,
   ScheduledMessageJob,
   MAX_PLAINTEXT_MESSAGE_LENGTH
-} from '@scheduler/adapter-sdk';
+} from '@chronosend/adapter-sdk';
 import type {
   InteractiveListSection,
   InteractiveReplyButton,

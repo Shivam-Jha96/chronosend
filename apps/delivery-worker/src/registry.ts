@@ -1,5 +1,5 @@
-import { adapterRegistry } from '@scheduler/adapter-registry';
-import { whatsAppCloudApiAdapter } from '@scheduler/adapter-whatsapp-cloud-api';
+import { adapterRegistry } from '@chronosend/adapter-registry';
+import { whatsAppCloudApiAdapter } from '@chronosend/adapter-whatsapp-cloud-api';
 
 /**
  * Registers Phase 1 v4.4 HYBRID production transports only.

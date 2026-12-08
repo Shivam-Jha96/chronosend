@@ -4,11 +4,11 @@ import {
   AppDekKeyRing,
   KmsEnvelopeService,
   LocalDevKmsProvider,
-} from '@scheduler/crypto';
-import * as db from '@scheduler/database';
+} from '@chronosend/crypto';
+import * as db from '@chronosend/database';
 
-vi.mock('@scheduler/database', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@scheduler/database')>();
+vi.mock('@chronosend/database', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@chronosend/database')>();
   return {
     ...actual,
     tryRecordInboundWebhookEvent: vi.fn(),
@@ -73,7 +73,7 @@ function makeMockAdapter() {
     sendTemplate: vi.fn().mockResolvedValue({ wamid: 'wamid.tpl.1' }),
     sendInteractiveButtons: vi.fn().mockResolvedValue({ wamid: 'wamid.btn.1' }),
     getPhoneNumberQualityRating: vi.fn().mockResolvedValue('GREEN'),
-  } as unknown as import('@scheduler/adapter-whatsapp-cloud-api').WhatsAppCloudApiAdapter & {
+  } as unknown as import('@chronosend/adapter-whatsapp-cloud-api').WhatsAppCloudApiAdapter & {
     sendText: ReturnType<typeof vi.fn>;
     sendTemplate: ReturnType<typeof vi.fn>;
     sendInteractiveButtons: ReturnType<typeof vi.fn>;

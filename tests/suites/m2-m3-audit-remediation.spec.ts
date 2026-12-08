@@ -5,16 +5,16 @@ import {
   KmsEnvelopeService,
   LocalDevKmsProvider,
   computePhoneBlindIndex,
-} from '@scheduler/crypto';
-import * as db from '@scheduler/database';
+} from '@chronosend/crypto';
+import * as db from '@chronosend/database';
 import {
   MetaApiError,
   WhatsAppCloudApiAdapter,
   parseRetryAfterHeader,
-} from '@scheduler/adapter-whatsapp-cloud-api';
+} from '@chronosend/adapter-whatsapp-cloud-api';
 
-vi.mock('@scheduler/database', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@scheduler/database')>();
+vi.mock('@chronosend/database', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@chronosend/database')>();
   return {
     ...actual,
     tryRecordInboundWebhookEvent: vi.fn(),

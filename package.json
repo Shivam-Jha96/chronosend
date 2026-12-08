@@ -1,8 +1,8 @@
 {
-  "name": "scheduler-monorepo",
+  "name": "chronosend-monorepo",
   "version": "1.0.0",
   "private": true,
-  "description": "SchedulerBot Model C v4.4 HYBRID — WhatsApp Cloud API v22.0 & Omnichannel Message Scheduler Platform",
+  "description": "Chronosend Model C v4.4 HYBRID — WhatsApp Cloud API v22.0 & Omnichannel Message Scheduler Platform",
   "packageManager": "npm@11.11.0",
   "workspaces": [
     "apps/*",

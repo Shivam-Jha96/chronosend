@@ -12,10 +12,10 @@ export const envSchema = z.object({
   DATABASE_URL: z
     .string()
     .min(1)
-    .default('postgresql://scheduler:scheduler_secret@localhost:5432/scheduler_db'),
+    .default('postgresql://chronosend:chronosend_secret@localhost:5432/chronosend_db'),
 
   // Cloud KMS Envelope Encryption & High-Entropy Blind Indexing (EPIC-13)
-  KMS_KEY_ID: z.string().min(1).default('alias/schedulerbot-dek'),
+  KMS_KEY_ID: z.string().min(1).default('alias/chronosend-dek'),
   KMS_ENDPOINT_URL: z.string().url().optional(),
   PHONE_PEPPER: z
     .string()

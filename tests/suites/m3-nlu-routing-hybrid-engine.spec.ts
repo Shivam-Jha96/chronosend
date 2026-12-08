@@ -4,13 +4,13 @@ import {
   AppDekKeyRing,
   LocalDevKmsProvider,
   CRYPTO_SHRED_SENTINEL
-} from '@scheduler/crypto';
-import * as dbModule from '@scheduler/database';
+} from '@chronosend/crypto';
+import * as dbModule from '@chronosend/database';
 import { HybridLifecycleEngine } from '../../apps/delivery-worker/src/hybrid-lifecycle.engine.js';
-import type { MetaTemplatePayload } from '@scheduler/adapter-whatsapp-cloud-api';
+import type { MetaTemplatePayload } from '@chronosend/adapter-whatsapp-cloud-api';
 
-vi.mock('@scheduler/database', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@scheduler/database')>();
+vi.mock('@chronosend/database', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@chronosend/database')>();
   return {
     ...actual,
     claimDueNotifications: vi.fn(),

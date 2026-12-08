@@ -4,7 +4,7 @@ import {
   computePhoneBlindIndex,
   type AppDekKeyRing,
   type KmsEnvelopeService,
-} from '@scheduler/crypto';
+} from '@chronosend/crypto';
 import {
   cancelSchedule,
   clearConversationState,
@@ -20,11 +20,11 @@ import {
   upsertConversationState,
   upsertInboundOptIn,
   upsertUserFromWebhook,
-} from '@scheduler/database';
+} from '@chronosend/database';
 import {
   buildWaMeLink,
   type WhatsAppCloudApiAdapter,
-} from '@scheduler/adapter-whatsapp-cloud-api';
+} from '@chronosend/adapter-whatsapp-cloud-api';
 import { validatePlainTextAndMedia } from '../services/anti-abuse.service.js';
 import {
   handleTier1DisambiguationReply,
