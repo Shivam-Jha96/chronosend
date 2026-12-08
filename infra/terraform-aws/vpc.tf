@@ -1,11 +1,11 @@
-# Dedicated Multi-AZ VPC for SchedulerBot (FR-NET-01)
+# Dedicated Multi-AZ VPC for Chronosend (FR-NET-01)
 resource "aws_vpc" "main" {
   cidr_block           = var.vpc_cidr
   enable_dns_hostnames = true
   enable_dns_support   = true
 
   tags = {
-    Name = "schedulerbot-vpc-${var.environment}"
+    Name = "chronosend-vpc-${var.environment}"
   }
 }
 
@@ -14,7 +14,7 @@ resource "aws_internet_gateway" "igw" {
   vpc_id = aws_vpc.main.id
 
   tags = {
-    Name = "schedulerbot-igw-${var.environment}"
+    Name = "chronosend-igw-${var.environment}"
   }
 }
 
@@ -27,7 +27,7 @@ resource "aws_subnet" "public" {
   map_public_ip_on_launch = true
 
   tags = {
-    Name = "schedulerbot-public-subnet-${var.availability_zones[count.index]}"
+    Name = "chronosend-public-subnet-${var.availability_zones[count.index]}"
     Tier = "Public"
   }
 }
@@ -41,7 +41,7 @@ resource "aws_subnet" "private_app" {
   map_public_ip_on_launch = false
 
   tags = {
-    Name = "schedulerbot-private-app-subnet-${var.availability_zones[count.index]}"
+    Name = "chronosend-private-app-subnet-${var.availability_zones[count.index]}"
     Tier = "PrivateApp"
   }
 }
@@ -55,7 +55,7 @@ resource "aws_subnet" "isolated_db" {
   map_public_ip_on_launch = false
 
   tags = {
-    Name = "schedulerbot-isolated-db-subnet-${var.availability_zones[count.index]}"
+    Name = "chronosend-isolated-db-subnet-${var.availability_zones[count.index]}"
     Tier = "IsolatedDB"
   }
 }
@@ -66,7 +66,7 @@ resource "aws_eip" "nat" {
   depends_on = [aws_internet_gateway.igw]
 
   tags = {
-    Name = "schedulerbot-nat-eip-${var.environment}"
+    Name = "chronosend-nat-eip-${var.environment}"
   }
 }
 
@@ -77,7 +77,7 @@ resource "aws_nat_gateway" "nat" {
   depends_on    = [aws_internet_gateway.igw]
 
   tags = {
-    Name = "schedulerbot-nat-gw-${var.environment}"
+    Name = "chronosend-nat-gw-${var.environment}"
   }
 }
 
@@ -91,7 +91,7 @@ resource "aws_route_table" "public" {
   }
 
   tags = {
-    Name = "schedulerbot-public-rt"
+    Name = "chronosend-public-rt"
   }
 }
 
@@ -111,7 +111,7 @@ resource "aws_route_table" "private_app" {
   }
 
   tags = {
-    Name = "schedulerbot-private-app-rt"
+    Name = "chronosend-private-app-rt"
   }
 }
 
@@ -126,7 +126,7 @@ resource "aws_route_table" "isolated_db" {
   vpc_id = aws_vpc.main.id
 
   tags = {
-    Name = "schedulerbot-isolated-db-rt"
+    Name = "chronosend-isolated-db-rt"
   }
 }
 
@@ -138,11 +138,11 @@ resource "aws_route_table_association" "isolated_db" {
 
 # DB Subnet Group for RDS Aurora
 resource "aws_db_subnet_group" "rds_subnet_group" {
-  name        = "schedulerbot-db-subnet-group"
+  name        = "chronosend-db-subnet-group"
   description = "Subnet group for isolated Aurora PostgreSQL 16 cluster"
   subnet_ids  = aws_subnet.isolated_db[*].id
 
   tags = {
-    Name = "schedulerbot-db-subnet-group"
+    Name = "chronosend-db-subnet-group"
   }
 }

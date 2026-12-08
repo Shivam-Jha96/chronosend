@@ -23,15 +23,15 @@ clients:
 
 scrape_configs:
   # Fastify API Gateway & Ingress Logs
-  - job_name: schedulerbot/api-gateway
+  - job_name: chronosend/api-gateway
     static_configs:
       - targets:
           - localhost
         labels:
-          app: schedulerbot
+          app: chronosend
           component: api-gateway
           profile: lean-vps
-          __path__: /var/log/schedulerbot/api-gateway*.log
+          __path__: /var/log/chronosend/api-gateway*.log
 
     pipeline_stages:
       # PII Scrubbing Stage 1: Redact E.164 Phone Numbers (+1234567890)
@@ -50,15 +50,15 @@ scrape_configs:
           replace: '$1[REDACTED_TOKEN]'
 
   # Delivery Worker Daemon Logs
-  - job_name: schedulerbot/delivery-worker
+  - job_name: chronosend/delivery-worker
     static_configs:
       - targets:
           - localhost
         labels:
-          app: schedulerbot
+          app: chronosend
           component: delivery-worker
           profile: lean-vps
-          __path__: /var/log/schedulerbot/delivery-worker*.log
+          __path__: /var/log/chronosend/delivery-worker*.log
 
     pipeline_stages:
       - replace:

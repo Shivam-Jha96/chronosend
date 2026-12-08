@@ -67,7 +67,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 echo "======================================================================"
-echo "SchedulerBot Model C v4.4 — Zero-Public-Port Ingress Audit (FR-NET-01)"
+echo "Chronosend Model C v4.4 — Zero-Public-Port Ingress Audit (FR-NET-01)"
 echo "======================================================================"
 
 if [[ "$DRY_RUN" -eq 1 ]]; then

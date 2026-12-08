@@ -2,7 +2,7 @@
 
 # 1. ALB Security Group: Ingress HTTPS 443 only from Internet
 resource "aws_security_group" "alb" {
-  name        = "schedulerbot-alb-sg"
+  name        = "chronosend-alb-sg"
   description = "Security group for internet-facing Application Load Balancer"
   vpc_id      = aws_vpc.main.id
 
@@ -23,13 +23,13 @@ resource "aws_security_group" "alb" {
   }
 
   tags = {
-    Name = "schedulerbot-alb-sg"
+    Name = "chronosend-alb-sg"
   }
 }
 
 # 2. ECS Application Security Group: Strictly private, no public ingress
 resource "aws_security_group" "ecs_app" {
-  name        = "schedulerbot-ecs-app-sg"
+  name        = "chronosend-ecs-app-sg"
   description = "Security group for private ECS Fargate tasks (API Gateway and Delivery Worker)"
   vpc_id      = aws_vpc.main.id
 
@@ -61,13 +61,13 @@ resource "aws_security_group" "ecs_app" {
   }
 
   tags = {
-    Name = "schedulerbot-ecs-app-sg"
+    Name = "chronosend-ecs-app-sg"
   }
 }
 
 # 3. RDS Aurora PostgreSQL Security Group: Zero 0.0.0.0/0 rules, strictly internal
 resource "aws_security_group" "rds_db" {
-  name        = "schedulerbot-rds-db-sg"
+  name        = "chronosend-rds-db-sg"
   description = "Security group for isolated Aurora PostgreSQL 16 cluster"
   vpc_id      = aws_vpc.main.id
 
@@ -88,13 +88,13 @@ resource "aws_security_group" "rds_db" {
   }
 
   tags = {
-    Name = "schedulerbot-rds-db-sg"
+    Name = "chronosend-rds-db-sg"
   }
 }
 
 # 4. SSM VPC Endpoints Security Group: Private TLS access
 resource "aws_security_group" "ssm_endpoints" {
-  name        = "schedulerbot-ssm-endpoints-sg"
+  name        = "chronosend-ssm-endpoints-sg"
   description = "Security group for AWS Systems Manager and KMS VPC endpoints"
   vpc_id      = aws_vpc.main.id
 
@@ -107,6 +107,6 @@ resource "aws_security_group" "ssm_endpoints" {
   }
 
   tags = {
-    Name = "schedulerbot-ssm-endpoints-sg"
+    Name = "chronosend-ssm-endpoints-sg"
   }
 }
