@@ -1,4 +1,4 @@
-# SchedulerBot — Final Test Design & Test Case Catalog (`Model C v4.4 HYBRID`)
+# Chronosend — Final Test Design & Test Case Catalog (`Model C v4.4 HYBRID`)
 
 > **Scope**: Exhaustive, traceable test design covering **all four architectural approaches** — (1) Phase 1 MVP Model C v4.4 HYBRID, (2) Phase 2 Wall-Clock Recurrence & Slash Grammar, (3) Phase 2 Omnichannel Hexagonal SDK, Adapters & SaaS Control Plane, and (4) Retired V1.2 / `EPIC-12` Negative Security & Regression Guardrails.  
 > **Dataset Cross-References**: Every test case binds to deterministic production-grade fixtures in [`tests/datasets/`](../datasets/).
@@ -101,7 +101,7 @@
 
 | Test ID | Scenario | Scope | Expected Outcome |
 | :--- | :--- | :--- | :--- |
-| **`TC-OMNI-01`** | Hexagonal Contract Suite (`@scheduler/adapter-test-kit`) | `whatsapp-cloud-api`, `viber`, `discord`, `line`, `signal`, `imessage` | Every adapter passes `runAdapterContractSuite()` with zero transport coupling inside core engine. |
+| **`TC-OMNI-01`** | Hexagonal Contract Suite (`@chronosend/adapter-test-kit`) | `whatsapp-cloud-api`, `viber`, `discord`, `line`, `signal`, `imessage` | Every adapter passes `runAdapterContractSuite()` with zero transport coupling inside core engine. |
 | **`TC-OMNI-02`** | Viber REST Bot & Discord Gateway v10 (`EPIC-09`) | Viber webhook signature + Discord `deferReply` (`< 3s` interaction ACK) | Passes contract suite and rate-limit tests with isolated credentials in `user_platform_sessions`. |
 | **`TC-OMNI-03`** | Signal QR Pairing One-Way Contract (`EPIC-10` / `EPIC-11`) | Web portal QR shell (`S14`) -> `signal-cli` JSON-RPC backend (`S15`) -> live E2E (`S16`) | End-to-end session pairing, health probe, and clean session revocation. |
 | **`TC-OMNI-04`** | Web Control Plane, Bulk CSV & Stripe SaaS (`EPIC-11`) | Bulk CSV upload quota enforcement (`monthly_quota_limit`), SSE/WS live status stream, Stripe webhook idempotency (`Free`/`Pro`/`Business`) | Rejects over-quota CSV rows atomically; Stripe duplicate webhook events are idempotent; RBAC isolates tenant records. |

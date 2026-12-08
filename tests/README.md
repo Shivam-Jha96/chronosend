@@ -1,6 +1,6 @@
-# SchedulerBot — Production Testing, QA & Verification Suite (`Model C v4.4 HYBRID`)
+# Chronosend — Production Testing, QA & Verification Suite (`Model C v4.4 HYBRID`)
 
-Authoritative testing strategy, final test design, reconciled production-grade datasets, executable Vitest suites, Grafana `k6` SLO load harnesses, and Prometheus `promtool` alert tests for **SchedulerBot Model C v4.4 HYBRID** (Phase 1 MVP & Phase 2 Omnichannel Roadmap).
+Authoritative testing strategy, final test design, reconciled production-grade datasets, executable Vitest suites, Grafana `k6` SLO load harnesses, and Prometheus `promtool` alert tests for **Chronosend Model C v4.4 HYBRID** (Phase 1 MVP & Phase 2 Omnichannel Roadmap).
 
 ---
 

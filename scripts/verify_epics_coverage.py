@@ -13,7 +13,7 @@ def main():
     print("=== Empirical Adversarial Challenge: Epics Requirements Coverage ===")
     
     # 1. Fetch all epic issues from GitHub
-    cmd = 'gh issue list -R Shivam-Jha96/scheduler --label epic --state all --json number,title,labels,body,url --limit 50'
+    cmd = 'gh issue list -R Shivam-Jha96/chronosend --label epic --state all --json number,title,labels,body,url --limit 50'
     out = run_command(cmd)
     issues = json.loads(out)
     

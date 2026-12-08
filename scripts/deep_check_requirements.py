@@ -33,7 +33,7 @@ target_reqs = {
     "OMNI-03": "Viber Integration (REST Bot API)",
     "OMNI-04": "Discord Integration (Gateway v10)",
     "OMNI-05": "Signal Integration (signal-cli secondary device)",
-    "OMNI-06": "Developer Extensibility SDK (@scheduler/adapter-sdk)",
+    "OMNI-06": "Developer Extensibility SDK (@chronosend/adapter-sdk)",
     "OMNI-07": "Web Management Portal (Next.js)",
     "OMNI-08": "Monetization & Tier Limits (Free, Pro, Business)"
 }
