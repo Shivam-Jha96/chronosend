@@ -82,7 +82,7 @@ Comparison across three monthly delivery volumes:
 | **Database (PostgreSQL 16)** | Local PG16 + pg_cron or DO Managed Database (1 vCPU, 2GB) | Fixed | $25.00 – $40.00 |
 | **Zero-Trust Ingress** | Cloudflare Tunnel (`cloudflared`) over QUIC | Free Tier | $0.00 |
 | **Zero-Trust Admin** | Tailscale WireGuard mesh + WebAuthn FIDO2 MFA | Free Tier (up to 3 users) | $0.00 |
-| **Observability & Logging** | Promtail + Loki (30-day TTL local retention) | Open Source / Local disk | $0.00 |
+| **Observability & Logging** | Option A Self-Hosted Prometheus `v2.55.1` + Alertmanager `v0.27.0` + Loki `3.1.1` + Promtail `3.1.1` + Grafana OSS `11.3.1` (30d local retention; `chronosend-m4-slos` & `chronosend-m4-finops`) | Open Source / Local disk | $0.00 |
 | **KMS Envelope Ops** | Cloud KMS or Local Master DEK with HSM envelope | API / Local | $2.50 |
 | **Local Base Subtotal** | — | — | **$41.95 – $57.00** |
 | **Meta WABA 20% Fallback** | 20,000 messages × $0.015/message | Variable | **$300.00** |
@@ -96,9 +96,10 @@ Comparison across three monthly delivery volumes:
 1. **AWS Budgets (`infra/finops/budget-alerts.tf`):**
    - Base Budget: `$180.00/mo` with alerts at `75%` (`$135.00`) and `90%` (`$162.00`).
    - 100k Tier Budget: `$481.20/mo` with alerts at `75%` (`$360.90`) and `90%` (`$433.08`).
-2. **Prometheus Alerting (`infra/finops/prometheus-finops.rules`):**
+2. **Prometheus Alerting (`infra/finops/prometheus-finops.rules` & M4 Option A Stack):**
    - Rule `ChronosendFallbackRateDriftHigh`: triggers if rolling 24h fallback ratio $> 25\%$ (baseline $20\%$) for $15\text{m}$.
-   - Triggers investigation runbook `docs/runbooks/FINOPS-01.md` for UX drop-off in `T0 wa.me` confirmation flow.
+   - Triggers investigation runbook `docs/runbooks/FINOPS-01.md` and correlates with Grafana dashboard `chronosend-m4-finops` (`infra/lean-vps/observability/grafana/provisioning/dashboards/json/chronosend-finops-unit-economics.json`) for UX drop-off in `T0 wa.me` confirmation flow.
+   - Option A self-hosted observability (`EPIC-06`, PR `#61`) runs inside the existing Lean VPS footprint at `$0.00` incremental SaaS observability license cost.
 3. **Strict $0.00 Storage Assertion:**
    - Zero S3 buckets and zero Cloudflare R2 namespaces permitted.
    - Enforced via CI guardrail `scripts/check-v12-guardrails.mjs` and Terraform check blocks.

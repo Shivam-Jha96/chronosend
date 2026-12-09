@@ -22,9 +22,11 @@ tests/
 │   └── security_privacy_and_optout_vectors.json# 64-hex HMAC, versioned BYTEA, 4-tier retention, Pino & opt-out vectors
 ├── suites/
 │   ├── m1-iac-and-finops.spec.ts               # M1 IaC (Lean VPS, AWS Terraform, FinOps & verification scripts, 22 tests)
-│   ├── m1-ddl-reaper-retention.spec.ts         # M1 PG 16+ core DDL, 10s bounded pg_cron reaper & 4-tier retention (7 tests)
+│   ├── m1-ddl-reaper-retention.spec.ts         # M1 PG 16+ core DDL, 10s bounded pg_cron reaper & 4-tier retention (7 tests; +2 live PG16 when PG_INTEGRATION_TEST=1)
 │   ├── m2-meta-auth-compliance.spec.ts         # M2 webhook HMAC/replay, Step 0 auth, Tier 1/2 opt-out, quotas & circuit breaker (11 tests)
+│   ├── m2-m3-audit-remediation.spec.ts         # M0–M3 security, hardening, CodeQL & edge-case audit remediation (PR #49, 8 tests)
 │   ├── m3-nlu-routing-hybrid-engine.spec.ts    # M3 5-stage Hybrid Lifecycle, N=10 CAS race & RAM zeroization (4 tests)
+│   ├── m4-observability.spec.ts                # M4 Option A 13 Prometheus metrics, Alertmanager/Prometheus/Grafana provisioning & 6 runbooks (PR #61, 4 tests)
 │   ├── fsm-and-cas-contracts.spec.ts           # 10-state FSM, CAS race & Erratum A.2 #7 bounded Lease Reaper checks
 │   ├── mockapi-v4-4-contract.spec.ts           # 5 en_US Utility templates, https://wa.me/{{1}}, 8 deltas, HMAC/replay
 │   ├── nlu-calibration-and-dataset.spec.ts     # Macro-F1 >= 0.92, ECE <= 0.05 evaluator, golden dataset & regex fast-path
@@ -37,6 +39,14 @@ tests/
     ├── scheduler_alerts.yml                    # 4 canonical Prometheus/Alertmanager rules
     └── scheduler_alerts.test.yml               # `promtool test rules` unit test fixture
 ```
+
+### Workspace-Level Unit Suites
+In addition to `tests/` (12 suites), `npm test` executes 5 workspace-level unit suites, totaling **17 suites / 114 tests** (`112` offline + `2` live PostgreSQL 16 + `pg_cron` integration tests when `PG_INTEGRATION_TEST=1`):
+- `adapters/whatsapp-cloud-api/tests/cloud-api.spec.ts` (6 tests)
+- `packages/crypto/tests/crypto.spec.ts` (6 tests)
+- `packages/database/tests/database.spec.ts` (4 tests)
+- `packages/database/tests/repositories.spec.ts` (10 tests)
+- `packages/logger/tests/logger.spec.ts` (3 tests)
 
 ---
 
@@ -56,11 +66,16 @@ npm run test:unit
 npm test
 ```
 
-### Optional Load & Alert Verification
+### Optional Observability Stack, Load & Alert Verification
 ```bash
-# Validate Prometheus alert rules (requires promtool)
+# Boot M4 Option A Observability Stack (Prometheus v2.55.1, Alertmanager v0.27.0, Loki 3.1.1, Grafana OSS 11.3.1)
+docker compose -f docker/docker-compose.yml --profile observability up -d
+
+# Validate Prometheus config, FinOps/SLO alert rules & Alertmanager routing
+promtool check config infra/lean-vps/observability/prometheus.yml
 promtool check rules tests/observability/scheduler_alerts.yml
 promtool test rules tests/observability/scheduler_alerts.test.yml
+amtool check-config infra/lean-vps/observability/alertmanager.yml
 
 # Run k6 webhook receipt storm against local Fastify gateway / isolated MockAPI_Server
 k6 run -e BASE_URL=http://localhost:3000 -e META_APP_SECRET=dev-meta-app-secret tests/load-k6/webhook-ack-and-receipt-storm.js

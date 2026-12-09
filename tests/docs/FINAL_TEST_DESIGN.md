@@ -72,13 +72,15 @@
 | **`TC-FIN-01..03`**| FinOps Budget Alerts & Cost Governance | AWS Budgets ($180 base, $481.20 100k tier @ 75%/90%), Prometheus >25% fallback drift rule, and unit-economics ledger | Budget alerts configure 75% and 90% actual/forecasted thresholds; Prometheus triggers on >25% fallback; $0 CapEx & 72.5%–79.1% OpEx savings verified. | `infra/finops/**`, `tests/suites/m1-iac-and-finops.spec.ts` |
 | **`TC-VERIFY-01..03`**| Zero-Port, Latency Peering & 10s pg_cron Scripts | `verify-zero-ports.sh --dry-run`, `probe-latency.sh --dry-run`, and `test-pg-cron-10s.sql` | `0` open ports verified; Anycast < 140ms and Meta Graph peering < 15ms verified; 10s cron & `pg_try_advisory_lock(440010)` fallback verified. | `infra/verification/**`, `tests/suites/m1-iac-and-finops.spec.ts` |
 
-### 1.7 Load, Soak & Observability Certification (`EPIC-06`)
+### 1.7 Load, Soak & Option A Observability Certification (`EPIC-06`, PR `#61`)
 
-| Test ID | Scenario | Load Profile | Pass Criteria | Script / Fixture |
+| Test ID | Scenario | Load / Verification Profile | Pass Criteria | Script / Fixture |
 | :--- | :--- | :--- | :--- | :--- |
 | **`TC-LOAD-01`** | 3x Receipt Storm + Burst Webhook Ingestion | 500 concurrent scheduled jobs + 1,500 status receipts (`sent`/`delivered`/`read`) signed with HMAC-SHA256 | Webhook ACK `p95 < 20 ms`, `p99 <= 50 ms`, `0%` HTTP 5xx, `0` pool exhaustion. | `tests/load-k6/webhook-ack-and-receipt-storm.js` |
 | **`TC-LOAD-02`** | `T0` Dispatch & `< 5s` Opt-Out Soak | Sustained hybrid scheduling + concurrent `STOP`/`UNSUBSCRIBE` cascades with `X-Test-Run-Id` isolation | `T0` drift `p95 <= 1,000 ms`; Opt-Out `p99 <= 5,000 ms`; `0.000%` double-sends; `0` cross-run state pollution. | `tests/load-k6/optout-and-t0-slo-soak.js` |
-| **`TC-OBS-01`** | Prometheus Alert Rules Verification | Evaluate all 4 Alertmanager rules against synthetic time-series | `promtool test rules` passes 100% for firing and non-firing scenarios across all 4 rules. | `tests/observability/scheduler_alerts.test.yml` |
+| **`TC-OBS-01`** | Prometheus Alert Rules Verification | Evaluate all 4 Alertmanager rules + FinOps drift rule against synthetic time-series | `promtool check config`, `promtool test rules`, and `amtool check-config` pass 100% for firing/non-firing scenarios. | `tests/observability/scheduler_alerts.test.yml`, `infra/lean-vps/observability/{prometheus.yml,alertmanager.yml}` |
+| **`TC-OBS-02`** | 13 Metrics, Grafana Provisioning & 6 Runbooks | Scrape `apps/api-gateway/src/metrics.ts` (`:3000/metrics`) & `apps/delivery-worker/src/metrics.ts` (`:9101/metrics`); boot Compose `--profile observability` | All 13 `scheduler_*` metrics exposed; datasources (`chronosend-prometheus`, `chronosend-loki`) & dashboards (`chronosend-m4-slos`, `chronosend-m4-finops`) live; all 6 runbooks (`SOP-01`..`SOP-05`, `FINOPS-01`) verified. | `tests/suites/m4-observability.spec.ts`, `.github/workflows/ci.yml` (`verify-observability`) |
+| **`TC-AUDIT-01`** | M0–M3 Audit Remediation & CodeQL Hardening | Security, edge-case & CodeQL SAST regression checks across gateway, crypto & database | All 8 audit remediation tests pass; `.github/workflows/codeql.yml` (`security-extended`) green. | `tests/suites/m2-m3-audit-remediation.spec.ts`, `.github/workflows/codeql.yml` |
 
 ---
 

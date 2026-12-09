@@ -1,8 +1,7 @@
-# Milestone M1 Infrastructure-as-Code (IaC) & Dual Hosting Scaffolding
+# Infrastructure-as-Code (IaC), Dual Hosting & M4 Observability Stack
 
-**Milestone:** `M1: Zero-Trust Edge, Crypto Foundation & Production DDL`  
-**Primary Epic:** `EPIC-14 (Issue #14) — Reconciled Network Ingress, Dual Hosting Profiles & Cost Modeling (FR-NET)`  
-**Branch:** `feat/iac_setup`  
+**Milestones:** `M1: Zero-Trust Edge, Crypto Foundation & Production DDL` & `M4: Observability, Load & GA`  
+**Primary Epics:** `EPIC-14 (Issue #14) — Reconciled Network Ingress, Dual Hosting Profiles & Cost Modeling (FR-NET)` & `EPIC-06 (Issue #5, PR #61) — Option A Self-Hosted Observability Stack`  
 **Architecture Baseline:** Model C v4.4 HYBRID (`BRD-FRD-WAPP-SCHED-V2.0`, `HLD-SCHED-AUTONOMOUS-008-FINAL`, Program Implementation Plan v2.0 §3.14 & §4.4)
 
 ---
@@ -18,17 +17,28 @@ infra/
 │   │   └── setup-tunnel.sh      # Redundant tunnel deployment script (cloudflared-1, cloudflared-2)
 │   ├── tailscale/               # Bastion-Free Administration via WireGuard CGNAT (100.x.y.z)
 │   │   ├── setup-tailscale.sh   # Machine enrollment (--ssh, --advertise-tags=tag:chronosend-prod)
-│   │   └── acl.json             # Tailscale ACL with Corporate SSO + WebAuthn FIDO2 MFA
+│   │   └── acl.json             # Tailscale ACL with Corporate SSO + WebAuthn FIDO2 MFA (ports 22, 5432, 3100, 3001, 9090)
 │   ├── hardening/               # OS Hardening & Zero Public Ports (FR-NET-01, FR-NET-02)
-│   │   ├── ufw-rules.sh         # UFW default deny incoming; allow 22 & 5432 strictly on tailscale0
+│   │   ├── ufw-rules.sh         # UFW default deny incoming; allow 22, 5432, 3100, 3001 & 9090 strictly on tailscale0
 │   │   └── sysctl-security.conf # Linux kernel hardening (SYN cookies, rp_filter, disable ICMP redirects)
 │   ├── postgres/                # PostgreSQL 16 + pg_cron >= 1.5 + pgBackRest Provisioning
 │   │   ├── postgresql.conf      # shared_preload_libraries='pg_cron', cron.database_name='chronosend_db'
 │   │   ├── pgbackrest.conf      # Automated local backup stanza with AES-256-CBC and 0 S3/R2 OpEx
 │   │   └── install-pg16-cron.sh # Automated PG 16 + pg_cron installer with advisory lock fallback
-│   └── logging/                 # Tier-3 30-Day Ephemeral Retention (BR-05)
-│       ├── promtail-config.yml  # Shipping logs to Loki with E.164 phone & wa.me link scrubbing
-│       └── loki-config.yml      # Loki retention enforcer with retention_period: 720h (30 days)
+│   ├── logging/                 # Tier-3 30-Day Ephemeral Retention (BR-05)
+│   │   ├── promtail-config.yml  # Shipping logs to Loki with E.164 phone & wa.me link scrubbing
+│   │   └── loki-config.yml      # Loki retention enforcer with retention_period: 720h (30 days)
+│   └── observability/           # M4 Option A Self-Hosted Observability Stack ($0.00/mo SaaS OpEx)
+│       ├── prometheus.yml       # Scrapes api-gateway:3000/metrics & delivery-worker:9101/metrics; evaluates scheduler_alerts.yml + prometheus-finops.rules; 30d TSDB retention
+│       ├── alertmanager.yml     # Routes P0/P1 critical & P2/FinOps warning alerts (inhibits trend alert when circuit breaker trips)
+│       ├── docker-compose.observability.yml # Prometheus v2.55.1, Alertmanager v0.27.0, Loki 3.1.1, Promtail 3.1.1, Grafana OSS 11.3.1 (loopback/Tailscale)
+│       └── grafana/provisioning/
+│           ├── datasources/datasources.yml # Auto-provisions chronosend-prometheus & chronosend-loki
+│           └── dashboards/
+│               ├── dashboards.yml # Provisioning provider for Chronosend M4 Observability folder
+│               └── json/
+│                   ├── chronosend-slos-and-hybrid-ops.json    # UID: chronosend-m4-slos
+│                   └── chronosend-finops-unit-economics.json  # UID: chronosend-m4-finops
 │
 ├── terraform-aws/               # Enterprise AWS Terraform Profile ($180.00/mo Base)
 │   ├── main.tf                  # AWS provider ~> 5.0, Terraform >= 1.6.0, default tags
@@ -107,6 +117,22 @@ bash infra/verification/probe-latency.sh --ingress-url https://chronosend.exampl
 psql -U chronosend -d chronosend_db -f infra/verification/test-pg-cron-10s.sql
 ```
 
+### 3.6 M4 Option A Observability Stack Verification (`EPIC-06` / PR `#61`)
+All observability services bind strictly to `127.0.0.1` and are exposed only over the private `tailscale0` mesh (`ufw-rules.sh` and `tailscale/acl.json` permit `3001`, `9090`, and `3100` for SRE admins while preserving **0 open public WAN ports**).
+
+```bash
+# Start self-hosted Prometheus, Alertmanager, Loki & Grafana OSS
+docker compose -f docker/docker-compose.yml --profile observability up -d
+
+# Run M4 observability & 13-metric Vitest suite (requires npm run build first)
+npx vitest run tests/suites/m4-observability.spec.ts
+
+# Validate Prometheus config, FinOps/SLO alert rules & Alertmanager routing
+promtool check config infra/lean-vps/observability/prometheus.yml
+promtool test rules tests/observability/scheduler_alerts.test.yml
+amtool check-config infra/lean-vps/observability/alertmanager.yml
+```
+
 ---
 
 ## 4. Traceability & GitHub Program Mapping
@@ -127,3 +153,4 @@ psql -U chronosend -d chronosend_db -f infra/verification/test-pg-cron-10s.sql
 | ↳ `EP14-T3.1` | `#29` | Tier 3 30-Day Ephemeral Log Retention | `infra/terraform-aws/cloudwatch.tf`, `infra/lean-vps/logging/**` |
 | ↳ `EP14-T4.1` | `#30` | AWS Budget Alerts ($180/$481.20) & Prometheus Rules | `infra/finops/{budget-alerts.tf,prometheus-finops.rules,cost_model_v4_4.md}` |
 | ↳ `EP14-T4.2` | `#31` | Security Verification Scripts, CI Guardrails & Vitest | `infra/verification/**`, `scripts/check-v12-guardrails.mjs`, `tests/suites/m1-iac-and-finops.spec.ts` |
+| **`EPIC-06`** | `#5` (PR `#61`) | M4 Option A Self-Hosted Observability Stack & Dashboards | `infra/lean-vps/observability/**`, `infra/lean-vps/{hardening/ufw-rules.sh,tailscale/acl.json}`, `tests/suites/m4-observability.spec.ts` |

@@ -43,13 +43,15 @@ This strategy preserves the quantitative rigor of the earlier `v2.1` QA blueprin
 | **Deterministic Regex Fast-Path Latency** | `< 50 ms` (`0` LLM calls) | Bare `STOP`, `START`, `YES`, `NAME <Preferred>`, `UNSUBSCRIBE <Name>`, and interactive button callbacks bypass the NLU engine completely and survive NLU `HTTP 503` outages. |
 | **Zero-Retention NLU Privacy** | `0` training logs, volatile-RAM only over TLS 1.3 | Verified via outbound request payload inspection (no raw sender credentials/secrets leaked; DPA enforced). |
 
-### 2.3 Observability & Alert Verification Gates (`EPIC-06`)
-- **11 Canonical + 2 Auxiliary `scheduler_*` Prometheus Metrics** exposed on `GET /metrics`.
-- **4 Alertmanager Rules** (`tests/observability/scheduler_alerts.yml`) validated on every CI run via `promtool check rules` and `promtool test rules tests/observability/scheduler_alerts.test.yml`:
+### 2.3 Observability & Alert Verification Gates (`EPIC-06`, PR `#61`)
+- **13 Canonical + Auxiliary `scheduler_*` Prometheus Metrics** exposed across `apps/api-gateway/src/metrics.ts` (`GET /metrics` on `:3000`) and `apps/delivery-worker/src/metrics.ts` (`GET /metrics` on `:9101`), verified by `tests/suites/m4-observability.spec.ts` (4 tests).
+- **Option A Self-Hosted Stack (`infra/lean-vps/observability/`)**: Prometheus `v2.55.1` (30d TSDB retention), Alertmanager `v0.27.0`, Loki `3.1.1` (30d retention), Promtail `3.1.1`, and Grafana OSS `11.3.1` with provisioned datasources (`chronosend-prometheus`, `chronosend-loki`) and dashboards (`chronosend-m4-slos`, `chronosend-m4-finops`), bound strictly to `127.0.0.1` / `tailscale0`.
+- **4 Alertmanager Rules** (`tests/observability/scheduler_alerts.yml`) + **FinOps Drift Rule** (`infra/finops/prometheus-finops.rules`) validated on every CI run (`verify-observability` job) via `promtool check config`, `promtool test rules tests/observability/scheduler_alerts.test.yml`, `amtool check-config`, and Loki `-verify-config`:
   1. `WABAQualityDegradingTrend` (**P2**)
   2. `LeaseReaperHighChurn` (**P2**: `increase(scheduler_worker_lease_reclaimed_total[1h]) > 5`)
   3. `WABACircuitBreakerTripped` (**P1**)
   4. `DoubleSendAttemptBlocked` (**P1**)
+- **6 Incident & FinOps Runbooks**: `docs/runbooks/SOP-01.md`..`SOP-05.md` + `docs/runbooks/FINOPS-01.md`.
 
 ---
 
@@ -70,7 +72,7 @@ This strategy preserves the quantitative rigor of the earlier `v2.1` QA blueprin
 | Environment | Infrastructure | External Endpoint / Mock | Clock Mode | Gate Objective |
 | :--- | :--- | :--- | :--- | :--- |
 | **1. Local Dev** | `docker/docker-compose.yml` (PG 16 + `pg_cron` + `--profile mock` `mockapi-server`) | Local `MockAPI_Server` (`http://localhost:8080`) | `SystemClock` + `VirtualClock` unit tests | Rapid inner-loop dev, contract verification, zero cloud spend. |
-| **2. CI Ephemeral (PR Gate)** | GitHub Actions (`ubuntu-latest`) + Testcontainers PG 16 + isolated `mockapi-server` | Isolated `MockAPI_Server` with per-run `X-Test-Run-Id` | Deterministic `VirtualClock` | 100% Guardrails, Build, Typecheck, Unit, Contract, NLU Golden Dataset, FSM/CAS & `promtool` in `< 90s`. |
+| **2. CI Ephemeral (PR Gate)** | GitHub Actions (`ubuntu-latest`) — 3 jobs in `.github/workflows/ci.yml` (`verify`, `verify-postgres-16`, `verify-observability`) + `.github/workflows/codeql.yml` (CodeQL SAST) | Isolated `MockAPI_Server` with per-run `X-Test-Run-Id` | Deterministic `VirtualClock` | 100% Guardrails, `npm audit`, Build, Typecheck, 17 Vitest suites (114 tests), Live PG16 + `pg_cron`, `promtool`/`amtool`/Loki/Grafana provisioning & CodeQL SAST. |
 | **3. Staging / Pre-Prod** | Mirror of Prod (AWS ECS/RDS or Lean VPS + `cloudflared` + Tailscale FIDO2) | Dedicated QA WABA Number + real test SIMs + Modal smoke target | Real UTC + controlled QA test schedules | Verify real Meta TLS handshakes, 5 approved `en_US` `UTILITY` templates, KMS wrap/unwrap, `nmap -Pn -p-` (`0` public ports), Meta App Review screencasts. |
 | **4. Production (Canary -> GA)** | Hardened Prod (`5%` Canary `>= 48h` -> `100%` GA -> `S9` 14d Hypercare) | Verified Production WABA (`v22.0`) | NTP-synced UTC | `0` P0/P1 alerts, fallback `<= 25%`, `24h` live shred audit (`E'\\x00'::bytea` + `wa_me_link = ''`), continuous synthetic health checks. |
 
@@ -84,7 +86,7 @@ This strategy preserves the quantitative rigor of the earlier `v2.1` QA blueprin
 | **`M1`** | `S1`–`S2` | `001_v4_4_core_schema.sql` & `002_pg_cron_reaper.sql` pass `EXPLAIN ANALYZE` (`< 0.1 ms` 64-hex blind index on 100k synthetic rows); versioned `BYTEA` KMS round-trip + `zeroizeBuffer()` + `APP_DEK_MAP` rotation; Pino nested wildcard + E.164 redaction 100%; 4-tier retention (`E'\\x00'::bytea` + `wa_me_link = ''`); external `nmap -Pn -p-` = `0` open ports (`infra/verification/verify-zero-ports.sh --dry-run`); Meta Graph peering `< 15 ms` & Anycast `< 140 ms` (`infra/verification/probe-latency.sh --dry-run`); sub-minute 10s cron & advisory lock fallback (`infra/verification/test-pg-cron-10s.sql`); `lint:v12-guard` infra scanner (`0` S3/R2 buckets, `0` public `22`/`5432` rules); 100% pass on `tests/suites/m1-iac-and-finops.spec.ts` (22 tests). |
 | **`M2`** | `S3`–`S4` | `@fastify/raw-body` / `fastify-raw-body` HMAC `timingSafeEqual` + 300s replay guard + `< 20 ms` ACK; Step 0 `wa_id` bootstrap + `NAME`; 5 `en_US` `UTILITY` templates approved; `YELLOW`/`RED` circuit breaker; Hard Consent Gate + `< 5s` Two-Tier Opt-Out (`STOP`, `UNSUBSCRIBE <Name>`, `Cancel`/`End`/`Quit` excluded); atomic `5/24h`, `20/mo`, `content_sha256` quotas. |
 | **`M3`** | `S5`–`S6` | Volatile-RAM NLU Macro-F1 `>= 0.92`, ECE `<= 0.05`, `< 50 ms` regex escape hatch; `<= 500` char plain-text gate; all 8 inbound callbacks + 2 URL buttons (`https://wa.me/{{1}}`); full 5-stage Hybrid lifecycle; `N=10` CAS race (`<= 1` lease); `T+3m` `escalated_at` single-send; `SIGKILL` `< 40s` lease recovery; `429 Retry-After` `next_retry_at` release; immediate `SENT_VIA_BOT` shred. |
-| **`M4`** | `S7`–`S8` | 1,000-iteration `[✅ I Sent It]` vs `T+10m` race (`0.000%` double-send); `k6` SLO suite green; `promtool test rules` 100%; 5 runbooks (`SOP-01`..`05`) tabletop drill; `5%` Canary `>= 48h` (`0` P0/P1, fallback `<= 25%`) -> `100%` GA. |
+| **`M4`** | `S7`–`S8` | 1,000-iteration `[✅ I Sent It]` vs `T+10m` race (`0.000%` double-send); `k6` SLO suite green; `tests/suites/m2-m3-audit-remediation.spec.ts` (8 tests) & `tests/suites/m4-observability.spec.ts` (4 tests) green; `promtool`/`amtool`/Loki/Grafana Compose provisioning (`chronosend-m4-slos`, `chronosend-m4-finops`) green; 6 runbooks (`SOP-01`..`05` + `FINOPS-01`) verified; `5%` Canary `>= 48h` (`0` P0/P1, fallback `<= 25%`) -> `100%` GA. |
 | **`S9`** | `S9` | 14-day Hypercare (`0` P0/P1, live `24h` shred audit green) + signed **`M5` Recurrence Retention & Meta Privacy ADR**. |
 | **`M5`** | `S10`–`S11` | **39-case Luxon DST / month-end / leap-year / reboot-misfire suite** (`0.0` min drift); per-occurrence reset (`idempotency_key = ${series_id}:${seq}`); Phase-2 slash commands (`/list`, `/schedule --repeat`, `/edit`, `/cancel`, `/timezone`). |
 | **`M6`** | `S12`–`S13` | `IMessagingTransportAdapter` + `@chronosend/adapter-test-kit` 100% pass across `whatsapp-cloud-api`, `adapters/viber`, `adapters/discord`. |

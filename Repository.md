@@ -1,8 +1,8 @@
 # `repo.md` — Chronosend (`Model C v4.4 HYBRID`)
 
-> **Repository**: `chronosend-monorepo` (Turborepo + npm workspaces + TypeScript `5.7.3` + Node.js `>= 20.0.0`, 22 LTS recommended)  
+> **Repository**: `chronosend-monorepo` (Turborepo `^2.11.13` + `npm@11.11.0` workspaces + TypeScript `^7.0.2` + Vitest `^5.1.2` + `@types/node ^26.6.11` + Node.js `>= 20.0.0`, 22 LTS recommended; `packages/logger` uses `pino ^10.4.0`)  
 > **Authoritative Architecture**: **Model C v4.4 HYBRID** (`Chronosend Implementation Plan & Milestones v2.0`, `BRD-FRD-WAPP-SCHED-V2.0`, [docs/contracts/mock_reconciliation_v4_4.md](./docs/contracts/mock_reconciliation_v4_4.md))  
-> **Current Program Phase**: `M0` Complete *(external Meta BM ops on `#34`)* | `M1` Complete (`EPIC-14` IaC, `EPIC-13` KMS/Pino/Retention, `EPIC-04-DDL` PG 16 Schema & `pg_cron` Reaper) | `M2` & `M3` Implemented & Verified (PR `#41`)
+> **Current Program Phase**: `M0` Complete *(external Meta BM ops on `#34`)* | `M1` Complete (`EPIC-14` IaC, `EPIC-13` KMS/Pino/Retention, `EPIC-04-DDL` PG 16 Schema & `pg_cron` Reaper) | `M2` & `M3` Implemented & Hardened (PR `#41`, `#49`) | `M4` Implemented (PR `#61`, *external 5% Canary -> 100% GA live WABA rollout pending on `#5`*)
 
 ---
 
@@ -50,7 +50,10 @@ chronosend/
 ├── turbo.json                           # Pipeline: build (^build), typecheck (^build), test (build), dev, clean
 ├── tsconfig.base.json                   # Strict ES2022 / NodeNext composite TypeScript base
 ├── .env.example                         # Model C v4.4 HYBRID environment template
-├── .github/workflows/ci.yml             # CI on master: v1.2 guardrails -> build -> typecheck -> test
+├── .github/
+│   ├── workflows/ci.yml                 # CI on master: verify (npm audit, guardrails, build, typecheck, tests), verify-postgres-16, verify-observability
+│   ├── workflows/codeql.yml             # CodeQL SAST (javascript-typescript, security-extended)
+│   └── dependabot.yml                   # Grouped weekly npm & GitHub Actions dependency updates
 │
 ├── infra/                               # Milestone M1 Infrastructure-as-Code (EPIC-14)
 │   ├── README.md                        # IaC Architecture & Verification Guide
@@ -59,7 +62,8 @@ chronosend/
 │   │   ├── tailscale/                   # Bastion-free admin via WireGuard 100.x.y.z + FIDO2
 │   │   ├── hardening/                   # UFW default-deny & Linux sysctl hardening
 │   │   ├── postgres/                    # PostgreSQL 16 + pg_cron >= 1.5 + local pgBackRest
-│   │   └── logging/                     # Promtail + Loki (Tier-3 30-day / 720h retention)
+│   │   ├── logging/                     # Promtail + Loki (Tier-3 30-day / 720h retention)
+│   │   └── observability/               # Prometheus v2.55.1, Alertmanager v0.27.0, Grafana OSS 11.3.1 provisioning & SLO/FinOps JSON dashboards, docker-compose.observability.yml
 │   ├── terraform-aws/                   # Enterprise AWS Terraform Profile ($180.00/mo)
 │   │   ├── main.tf, variables.tf, outputs.tf
 │   │   ├── vpc.tf, security_groups.tf   # Multi-AZ VPC with isolated DB subnets
@@ -109,7 +113,7 @@ chronosend/
 │   ├── Dockerfile.postgres              # postgres:16-bookworm + postgresql-16-cron
 │   ├── Dockerfile.base                  # Base image definition
 │   ├── postgres/init/00-extensions.sql  # Enables uuid-ossp, pgcrypto, pg_cron
-│   └── docker-compose.yml               # Local PG 16 + optional `--profile mock` MockAPI_Server (:8080)
+│   └── docker-compose.yml               # Local PG 16 + optional `--profile mock` MockAPI_Server (:8080) + `--profile observability` Option A stack (:9090, :9093, :3100, :3001)
 │
 ├── scripts/
 │   ├── check-v12-guardrails.mjs         # M0-T4 / EP12-G2 CI guardrail scanner
@@ -119,17 +123,15 @@ chronosend/
 │   ├── m0-hygiene.test.ts               # M0 baseline guardrail unit tests
 │   ├── docs/                            # TESTING_STRATEGY.md, FINAL_TEST_DESIGN.md
 │   ├── datasets/                        # Canonical v4.4 JSON fixtures (MockAPI, NLU golden, 39 DST, FSM/chaos, security)
-│   ├── suites/                          # Vitest specs (M1 IaC/FinOps, M1 DDL/Reaper, M2 Meta/Auth/Compliance, M3 Hybrid Engine, FSM/CAS, MockAPI v4.4, NLU, security/retention, 39 DST cases)
+│   ├── suites/                          # Vitest specs (17 suites / 114 tests: M1 IaC/FinOps, M1 DDL/Reaper, M2 Meta/Auth/Compliance, M3 Hybrid Engine, M2/M3 Audit Remediation, M4 Observability, FSM/CAS, MockAPI v4.4, NLU, security/retention, 39 DST cases)
 │   ├── load-k6/                         # k6 soak & receipt-storm scripts
 │   └── observability/                   # Prometheus alert rules (scheduler_alerts.yml) & promtool test fixtures
 │
 └── docs/
     ├── adr/002-dual-profile-hosting.md        # Ratified ADR-002: Dual-Profile Zero-Trust Hosting (M0-T6 / #34)
     ├── contracts/mock_reconciliation_v4_4.md  # Frozen M0-T3 ADR (7 Errata + 8 MockAPI deltas)
-    ├── README.md                              # Historical & Master Documentation Portal (note pre-v4.4 warning)
-    ├── diagrams/ & diagram_cache/             # Architecture PNG diagrams
-    ├── downloaded_docs/ & rendered_html/      # Reference specs & HTML renders
-    └── *.md, *.html, *.pdf                    # HLD, BRD/FRD, Infrastructure, Scale-Out, and Teams REA specs
+    ├── runbooks/                              # Operational & FinOps SOPs (SOP-01.md..SOP-05.md, FINOPS-01.md)
+    └── README.md                              # Historical & Master Documentation Portal (note pre-v4.4 warning)
 ```
 
 ---
@@ -150,10 +152,13 @@ npm run build
 # 4. Typecheck all workspaces
 npm run typecheck
 
-# 5. Run all Vitest unit/contract tests (root + workspace tests)
+# 5. Run all Vitest unit/contract tests (root + workspace tests; 17 suites | 114 tests total: 112 offline + 2 live PG16 in CI)
 npm test
 # Or run root Vitest suites only:
 npm run test:unit
+
+# Targeted M2/M3 audit remediation & M4 observability suites
+npx vitest run tests/suites/m2-m3-audit-remediation.spec.ts tests/suites/m4-observability.spec.ts
 
 # 6. Scaffold a new channel adapter under adapters/<slug>
 npm run create:adapter -- --name <channel-slug> --display "Display Name"
@@ -169,6 +174,9 @@ docker compose -f docker/docker-compose.yml up -d
 
 # Start PostgreSQL 16 + isolated local MockAPI_Server on localhost:8080 (M0-T3)
 docker compose -f docker/docker-compose.yml --profile mock up -d
+
+# Start Option A Self-Hosted Observability Stack (Prometheus 127.0.0.1:9090, Alertmanager 127.0.0.1:9093, Loki 127.0.0.1:3100, Grafana OSS 127.0.0.1:3001)
+docker compose -f docker/docker-compose.yml --profile observability up -d
 ```
 
 ### Optional Load & Observability Checks
@@ -186,15 +194,17 @@ k6 run -e MOCK_BASE_URL=http://localhost:8080 -e TEST_RUN_ID=soak-$(date +%s) te
 
 ## 5. CI/CD & Automated Guardrails
 
-GitHub Actions (`.github/workflows/ci.yml`) runs on every push/PR to `master` using Node.js 22 LTS:
-1. `npm ci`
-2. `npm run lint:v12-guard` (`scripts/check-v12-guardrails.mjs`)
-3. `npm run build`
-4. `npm run typecheck`
-5. `npm test`
+GitHub Actions (`.github/workflows/ci.yml`) runs 3 jobs on every push/PR to `master` using Node.js 22 LTS:
+- `verify`: `npm ci` -> `npm audit --omit=dev --audit-level=high` -> `npm run lint:v12-guard` (`scripts/check-v12-guardrails.mjs`) -> `npm run build` -> `npm run typecheck` -> `npm test`
+- `verify-postgres-16`: live PostgreSQL 16 + `pg_cron >= 1.5` container, `infra/verification/test-pg-cron-10s.sql`, and `tests/suites/m1-ddl-reaper-retention.spec.ts` (`EXPLAIN ANALYZE` + `<0.1ms` B-Tree benchmark)
+- `verify-observability`: Compose profile validation, `promtool check config`/`test rules`, `amtool check-config`, Loki config check, and live Grafana datasource/dashboard API provisioning checks
+
+Security & dependency automation:
+- `.github/workflows/codeql.yml`: CodeQL SAST (`javascript-typescript`, `security-extended` queries) on push/PR/weekly schedule
+- `.github/dependabot.yml`: grouped weekly `npm` and `github-actions` updates
 
 ### What `scripts/check-v12-guardrails.mjs` Enforces
-Do **not** reintroduce any of the following—CI will fail immediately (`21 package.json, 83 code/SQL, & 25 infra files scanned`):
+Do **not** reintroduce any of the following—CI will fail immediately (`21 package.json, 87 code/SQL, & 30 infra files scanned`):
 - **Banned npm dependencies**: `@whiskeysockets/baileys`, `bullmq`, `pg-boss`, `redlock`, `@aws-sdk/client-s3`, `@prisma/client`, `prisma`.
 - **Banned retired directories**: `adapters/whatsapp-baileys`, `apps/scheduler-feeder`, `packages/queue`, `packages/database/prisma`.
 - **Banned clean scripts**: POSIX-only `rm -rf` in `package.json` `clean` scripts (use Node `fs.rmSync` for Windows/cross-platform compatibility).
@@ -216,9 +226,10 @@ Validated at runtime by `loadConfig()` in `packages/config/src/config.ts` (Zod s
 | Group | Variables | Notes |
 | :--- | :--- | :--- |
 | **Runtime** | `NODE_ENV`, `LOG_LEVEL`, `PORT` (`3000`), `HOST` (`0.0.0.0`) | Standard Fastify/Logger settings |
-| **Database** | `DATABASE_URL` | `postgresql://scheduler:scheduler_secret@localhost:5432/chronosend_db` |
+| **Database** | `DATABASE_URL` | `postgresql://chronosend:chronosend_secret@localhost:5432/chronosend_db` |
 | **KMS & Crypto** | `KMS_KEY_ID`, `KMS_ENDPOINT_URL`, `PHONE_PEPPER`, `APP_DEK_CIPHERTEXT`, `APP_DEK_MAP` | `PHONE_PEPPER` >= 32 chars (64-hex in prod); `KMS_ENDPOINT_URL` points to MockAPI in local/CI |
-| **Meta Cloud API** | `META_GRAPH_API_BASE_URL`, `META_GRAPH_API_VERSION` (`v22.0`), `META_APP_SECRET`, `META_VERIFY_TOKEN`, `WABA_PHONE_NUMBER_ID`, `META_SYSTEM_USER_TOKEN` | Official Meta Graph API `v22.0` credentials |
+| **Meta Cloud API** | `META_GRAPH_API_BASE_URL`, `META_GRAPH_API_VERSION` (`v22.0`), `META_APP_SECRET`, `META_VERIFY_TOKEN`, `WABA_PHONE_NUMBER_ID`, `WABA_PHONE_E164`, `META_SYSTEM_USER_TOKEN` | Official Meta Graph API `v22.0` credentials |
+| **Delivery Worker & Metrics** | `WORKER_POLL_INTERVAL_MS` (`2000`), `WORKER_METRICS_PORT` (`9101`), `WORKER_METRICS_HOST` (`0.0.0.0`) | Polling interval & Prometheus `/metrics` server for `apps/delivery-worker` |
 | **NLU & Mock** | `NLU_ENDPOINT_URL`, `MOCK_API_BASE_URL` | Local/CI defaults to `http://localhost:8080` |
 
 ---
@@ -248,8 +259,8 @@ Every channel adapter implements:
 
 - **`M0` (S0, W1–W2) — Phase 1 Prep (`Complete`, external Meta BM ops on `#34`)**: V1.2 purge, MockAPI reconciliation ADR, CI/CD guardrails, docs sync, ADR-002 ratified.
 - **`M1` (S1–S2, W3–W6) — Phase 1 MVP (`Complete`)**: `EPIC-14` Zero-Trust Edge, `EPIC-13` KMS/Crypto/Pino/4-Tier Retention, `EPIC-04-DDL` PG 16+ schema + 10-state FSM + `pg_cron`.
-- **`M2` (S3–S4, W7–W10) — Phase 1 MVP (`Implemented — PR #41`)**: `EPIC-01` Identity Bootstrap, `EPIC-07` Meta Cloud API `v22.0` + 5 Utility Templates + Circuit Breaker, `EPIC-15` Consent Gate, `<5s` Opt-Out & Quotas.
-- **`M3` (S5–S6, W11–W14) — Phase 1 MVP (`Implemented — PR #41`)**: `EPIC-02` NLU + Plain-Text Gate, `EPIC-03` Phase-1 Keywords/Buttons, `EPIC-04` 5-Stage Hybrid CAS Engine.
-- **`M4` (S7–S8, W15–W18) — Phase 1 GA**: `EPIC-06` Zero-Double-Send SLOs, 13 Metrics, 4 Alerts, 5 Runbooks, `k6`/Chaos, 5% Canary -> GA.
-- **`M5`–`M7` (S10–S16, W21–W34) — Phase 2**: Wall-Clock Recurrence (`EPIC-05`), Slash Grammar, Hexagonal SDK (`EPIC-08`), Viber/Discord/Signal/LINE/iMessage (`EPIC-09`, `EPIC-10`), Next.js Web Dashboard & Stripe SaaS (`EPIC-11`).
+- **`M2` (S3–S4, W7–W10) — Phase 1 MVP (`Implemented & Hardened — PR #41, #49`)**: `EPIC-01` Identity Bootstrap, `EPIC-07` Meta Cloud API `v22.0` + 5 Utility Templates + Circuit Breaker, `EPIC-15` Consent Gate, `<5s` Opt-Out & Quotas.
+- **`M3` (S5–S6, W11–W14) — Phase 1 MVP (`Implemented & Hardened — PR #41, #49`)**: `EPIC-02` NLU + Plain-Text Gate, `EPIC-03` Phase-1 Keywords/Buttons, `EPIC-04` 5-Stage Hybrid CAS Engine.
+- **`M4` (S7–S8, W15–W18) — Phase 1 GA (`Implemented — PR #61`)**: `EPIC-06` Option A Self-Hosted Observability Stack (Prometheus `v2.55.1`, Alertmanager `v0.27.0`, Loki `3.1.1`, Grafana OSS `11.3.1` with SLO & FinOps dashboards), 13 `scheduler_*` Prometheus metrics across `api-gateway` (`:3000/metrics`) and `delivery-worker` (`:9101/metrics`), 4 canonical SLO alerts + FinOps fallback drift rules, 6 runbooks (`docs/runbooks/SOP-01.md`..`SOP-05.md`, `FINOPS-01.md`), `k6` soak scripts, and CI observability gate *(external `5%` Canary -> `100%` GA live WABA rollout pending on `#5`)*.
+- **`S9` & `M5`–`M7` (S9–S16, W19–W34) — Hypercare & Phase 2 (`Planned`)**: Hypercare (`S9`), Wall-Clock Recurrence (`EPIC-05`), Slash Grammar, Hexagonal SDK (`EPIC-08`), Viber/Discord/Signal/LINE/iMessage (`EPIC-09`, `EPIC-10`), Next.js Web Dashboard & Stripe SaaS (`EPIC-11`).
 - **Retired**: `EPIC-12` (Multi-Modal Media / Cloudflare R2) is permanently `NOT_PLANNED`.
