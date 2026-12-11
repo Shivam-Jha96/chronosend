@@ -45,6 +45,14 @@ export const envSchema = z.object({
   WORKER_METRICS_PORT: z.coerce.number().int().nonnegative().default(9101),
   WORKER_METRICS_HOST: z.string().default('0.0.0.0'),
 
+  // Phase-2 Power-User Slash Grammar feature flag (FR-CLI-03..06 / #48 — gated behind M5 Privacy ADR)
+  ENABLE_PHASE2_SLASH_COMMANDS: z
+    .preprocess(
+      (val) => (typeof val === 'string' ? val.toLowerCase() === 'true' : val),
+      z.boolean()
+    )
+    .default(false),
+
   // Local / CI MockAPI_Server override (M0-T3)
   MOCK_API_BASE_URL: z.string().url().optional()
 });
