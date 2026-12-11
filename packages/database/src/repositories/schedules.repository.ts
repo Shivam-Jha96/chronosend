@@ -496,3 +496,281 @@ export async function countDistinctRecipientsForContentHash1h(
   );
   return Number(result.rows[0]?.count ?? 0);
 }
+
+export type ScheduleListFilter = 'pending' | 'sent' | 'all';
+
+export interface ListSchedulesForUserOptions {
+  filter?: ScheduleListFilter;
+  limit?: number;
+  offset?: number;
+}
+
+export interface ListSchedulesForUserResult {
+  rows: ScheduledMessageRow[];
+  total: number;
+}
+
+export async function listSchedulesForUser(
+  pool: Queryable,
+  userId: string,
+  options: ListSchedulesForUserOptions = {}
+): Promise<ListSchedulesForUserResult> {
+  const filter = options.filter ?? 'pending';
+  const limit = Math.max(1, Math.min(20, options.limit ?? 5));
+  const offset = Math.max(0, options.offset ?? 0);
+
+  let statusClause = '';
+  let orderClause = 'ORDER BY scheduled_at DESC';
+  if (filter === 'pending') {
+    statusClause = `AND status IN ('PENDING', 'NOTIFIED', 'FAST_TRACK', 'AWAITING_CONFIRMATION', 'DISPATCHING')`;
+    orderClause = 'ORDER BY scheduled_at ASC';
+  } else if (filter === 'sent') {
+    statusClause = `AND status IN ('SENT_VIA_PERSONAL', 'SENT_VIA_BOT')`;
+    orderClause = 'ORDER BY scheduled_at DESC';
+  }
+
+  const countResult = await pool.query<{ count: string }>(
+    `SELECT COUNT(*)::text AS count
+     FROM scheduled_messages
+     WHERE user_id = $1 ${statusClause}`,
+    [userId]
+  );
+  const total = Number(countResult.rows[0]?.count ?? 0);
+
+  const rowsResult = await pool.query<ScheduledMessageRow>(
+    `SELECT *
+     FROM scheduled_messages
+     WHERE user_id = $1 ${statusClause}
+     ${orderClause}
+     LIMIT $2 OFFSET $3`,
+    [userId, limit, offset]
+  );
+
+  return { rows: rowsResult.rows, total };
+}
+
+export async function cancelScheduleForUser(
+  pool: Pool,
+  messageId: string,
+  userId: string,
+  reason = 'SLASH_CANCEL'
+): Promise<ScheduledMessageRow | null> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const updated = await client.query<
+      ScheduledMessageRow & { from_status: string }
+    >(
+      `WITH target AS (
+         SELECT id, status AS from_status
+         FROM scheduled_messages
+         WHERE id = $1
+           AND user_id = $2
+           AND status IN ('PENDING', 'NOTIFIED', 'FAST_TRACK', 'AWAITING_CONFIRMATION')
+         FOR UPDATE
+       ),
+       upd AS (
+         UPDATE scheduled_messages sm
+         SET status = 'CANCELLED',
+             version = sm.version + 1,
+             updated_at = NOW()
+         FROM target t
+         WHERE sm.id = t.id
+         RETURNING sm.*, t.from_status
+       )
+       SELECT * FROM upd`,
+      [messageId, userId]
+    );
+
+    const row = updated.rows[0];
+    if (!row) {
+      await client.query('COMMIT');
+      return null;
+    }
+
+    await client.query(
+      `INSERT INTO scheduled_message_events (
+         message_id,
+         from_status,
+         to_status,
+         version,
+         actor,
+         reason
+       )
+       VALUES ($1, $2, 'CANCELLED', $3, 'ALICE', $4)`,
+      [row.id, row.from_status, row.version, reason]
+    );
+
+    await client.query('COMMIT');
+    return row;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function updateScheduleTimeForUser(
+  pool: Pool,
+  messageId: string,
+  userId: string,
+  scheduledAt: Date
+): Promise<ScheduledMessageRow | null> {
+  const nowMs = Date.now();
+  const scheduledMs = scheduledAt.getTime();
+  const isFastTrack = scheduledMs - nowMs < TEN_MINUTES_MS;
+  const nextStatus = isFastTrack
+    ? ScheduledMessageStatus.FAST_TRACK
+    : ScheduledMessageStatus.PENDING;
+  const notifyAt = isFastTrack
+    ? scheduledAt
+    : new Date(Math.min(scheduledMs - TEN_MINUTES_MS, scheduledMs));
+  const expiresAt = new Date(scheduledMs + TEN_MINUTES_MS);
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const updated = await client.query<
+      ScheduledMessageRow & { from_status: string }
+    >(
+      `WITH target AS (
+         SELECT id, status AS from_status
+         FROM scheduled_messages
+         WHERE id = $1
+           AND user_id = $2
+           AND status IN ('PENDING', 'NOTIFIED', 'FAST_TRACK')
+         FOR UPDATE
+       ),
+       upd AS (
+         UPDATE scheduled_messages sm
+         SET scheduled_at = $3,
+             notify_at = $4,
+             expires_at = $5,
+             status = $6,
+             version = sm.version + 1,
+             updated_at = NOW()
+         FROM target t
+         WHERE sm.id = t.id
+         RETURNING sm.*, t.from_status
+       )
+       SELECT * FROM upd`,
+      [messageId, userId, scheduledAt, notifyAt, expiresAt, nextStatus]
+    );
+
+    const row = updated.rows[0];
+    if (!row) {
+      await client.query('COMMIT');
+      return null;
+    }
+
+    await client.query(
+      `INSERT INTO scheduled_message_events (
+         message_id,
+         from_status,
+         to_status,
+         version,
+         actor,
+         reason
+       )
+       VALUES ($1, $2, $3, $4, 'ALICE', 'Schedule time updated via /edit')`,
+      [row.id, row.from_status, row.status, row.version]
+    );
+
+    await client.query('COMMIT');
+    return row;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function setScheduleAutoFallbackForUser(
+  pool: Pool,
+  messageId: string,
+  userId: string,
+  autoFallback: boolean
+): Promise<ScheduledMessageRow | null> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const consentGuard = autoFallback
+      ? `AND NOT EXISTS (
+           SELECT 1 FROM recipient_global_opt_outs g
+           WHERE g.recipient_phone_hash = sm.recipient_phone_hash
+         )
+         AND EXISTS (
+           SELECT 1 FROM recipient_consents rc
+           WHERE rc.sender_phone_hash = sm.sender_phone_hash
+             AND rc.recipient_phone_hash = sm.recipient_phone_hash
+             AND rc.status = 'OPTED_IN'
+             AND rc.opt_in_expires_at > NOW()
+         )`
+      : '';
+
+    const updated = await client.query<
+      ScheduledMessageRow & { from_status: string }
+    >(
+      `WITH target AS (
+         SELECT sm.id, sm.status AS from_status
+         FROM scheduled_messages sm
+         WHERE sm.id = $1
+           AND sm.user_id = $2
+           AND sm.status IN ('PENDING', 'NOTIFIED', 'FAST_TRACK', 'AWAITING_CONFIRMATION')
+           ${consentGuard}
+         FOR UPDATE
+       ),
+       upd AS (
+         UPDATE scheduled_messages sm
+         SET auto_fallback = $3,
+             version = sm.version + 1,
+             updated_at = NOW()
+         FROM target t
+         WHERE sm.id = t.id
+         RETURNING sm.*, t.from_status
+       )
+       SELECT * FROM upd`,
+      [messageId, userId, autoFallback]
+    );
+
+    const row = updated.rows[0];
+    if (!row) {
+      await client.query('COMMIT');
+      return null;
+    }
+
+    await client.query(
+      `INSERT INTO scheduled_message_events (
+         message_id,
+         from_status,
+         to_status,
+         version,
+         actor,
+         reason
+       )
+       VALUES ($1, $2, $3, $4, 'ALICE', $5)`,
+      [
+        row.id,
+        row.from_status,
+        row.status,
+        row.version,
+        autoFallback
+          ? 'Auto-fallback enabled via /edit'
+          : 'Auto-fallback disabled via /edit',
+      ]
+    );
+
+    await client.query('COMMIT');
+    return row;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
