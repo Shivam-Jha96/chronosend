@@ -38,6 +38,7 @@ import {
   createScheduleFromInboundText,
   finalizeScheduleCreation,
 } from '../services/schedule-creation.service.js';
+import { handlePhase2SlashCommand } from '../services/slash-command.service.js';
 import type { FetchLike } from '../services/nlu-client.service.js';
 
 export interface InboundContactCard {
@@ -81,6 +82,8 @@ export interface InboundRouterDeps {
   onOptOutDuration?: (tier: 'GLOBAL' | 'PER_SENDER', durationSeconds: number) => void;
   onScheduleCreated?: (mode: string) => void;
   onPersonalSendConfirmed?: () => void;
+  /** Feature flag gating Phase-2 slash commands (FR-CLI-03..06 / #48). Defaults to false in Phase 1. */
+  enablePhase2SlashCommands?: boolean;
 }
 
 function extractPhoneFromContactCards(contacts?: InboundContactCard[]): {
@@ -479,6 +482,28 @@ export async function routeInboundWhatsAppMessage(
       });
       return;
     }
+  }
+
+  // 4b. Phase-2 Power-User Slash Grammar (FR-CLI-03..06 / #48, gated behind feature flag)
+  if (rawText.startsWith('/')) {
+    const slashEnabled =
+      deps.enablePhase2SlashCommands ??
+      process.env.ENABLE_PHASE2_SLASH_COMMANDS === 'true';
+    if (!slashEnabled) {
+      await deps.adapter.sendText(
+        senderE164,
+        'Power-user slash commands are part of Phase 2 and are not enabled yet. Send a natural-language schedule request instead.',
+      );
+      return;
+    }
+
+    await handlePhase2SlashCommand(deps, {
+      user,
+      senderE164,
+      phoneBlindIdx,
+      rawText,
+    });
+    return;
   }
 
   // 5. Default fallthrough to ScheduleCreationService
