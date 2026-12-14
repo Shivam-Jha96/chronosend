@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import rateLimitPlugin from '@fastify/rate-limit';
 import {
   canonicalizeE164,
   computeContentSha256,
@@ -86,10 +87,17 @@ function isValidE164(phone: string): boolean {
   return /^\+[1-9]\d{6,14}$/.test(phone.trim());
 }
 
-export function registerPortalRoutes(
+export async function registerPortalRoutes(
   fastify: FastifyInstance,
   config: PortalRoutesConfig,
-): void {
+): Promise<void> {
+  if (!fastify.hasDecorator('rateLimit')) {
+    await fastify.register(rateLimitPlugin, {
+      global: true,
+      max: 600,
+      timeWindow: '1 minute',
+    });
+  }
   const eventBus = config.eventBus ?? defaultEventBus;
   const authOptions: AuthenticatePortalOptions = {
     jwtSecret: config.jwtSecret,

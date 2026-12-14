@@ -63,7 +63,12 @@ export class ChronosendPortalClient {
   private readonly defaultHeaders: Record<string, string>;
 
   constructor(options: PortalClientOptions = {}) {
-    this.baseUrl = (options.baseUrl ?? '').replace(/\/+$/, '');
+    const rawBaseUrl = options.baseUrl ?? '';
+    let end = rawBaseUrl.length;
+    while (end > 0 && rawBaseUrl.charCodeAt(end - 1) === 47) {
+      end -= 1;
+    }
+    this.baseUrl = rawBaseUrl.slice(0, end);
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
     this.defaultHeaders = { ...(options.defaultHeaders ?? {}) };
   }

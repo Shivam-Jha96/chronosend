@@ -139,10 +139,15 @@ export class IMessageAdapter implements IChannelAdapter {
     const transportMode: IMessageTransportMode =
       creds.transportMode === 'applescript' ? 'applescript' : 'bluebubbles';
 
-    const bridgeUrl =
-      typeof creds.bridgeUrl === 'string' && creds.bridgeUrl.trim().length > 0
-        ? creds.bridgeUrl.trim().replace(/\/+$/, '')
-        : undefined;
+    let bridgeUrl: string | undefined;
+    if (typeof creds.bridgeUrl === 'string' && creds.bridgeUrl.trim().length > 0) {
+      const trimmed = creds.bridgeUrl.trim();
+      let end = trimmed.length;
+      while (end > 0 && trimmed.charCodeAt(end - 1) === 47) {
+        end -= 1;
+      }
+      bridgeUrl = trimmed.slice(0, end);
+    }
 
     const password =
       typeof creds.password === 'string'

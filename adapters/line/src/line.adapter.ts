@@ -222,7 +222,12 @@ export class LineAdapter implements IChannelAdapter {
 
   constructor(options: LineAdapterOptions = {}) {
     this.fetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
-    this.apiBaseUrl = (options.apiBaseUrl ?? DEFAULT_LINE_API_BASE_URL).replace(/\/+$/, '');
+    const rawBaseUrl = options.apiBaseUrl ?? DEFAULT_LINE_API_BASE_URL;
+    let end = rawBaseUrl.length;
+    while (end > 0 && rawBaseUrl.charCodeAt(end - 1) === 47) {
+      end -= 1;
+    }
+    this.apiBaseUrl = rawBaseUrl.slice(0, end);
     this.now = options.now ?? (() => new Date());
   }
 

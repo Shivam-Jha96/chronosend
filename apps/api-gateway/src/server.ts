@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import rateLimitPlugin from '@fastify/rate-limit';
 import rawBodyPlugin from 'fastify-raw-body';
 import { Registry } from 'prom-client';
 import { loadConfig } from '@chronosend/config';
@@ -40,11 +41,18 @@ export interface CreateServerDeps {
   stripeWebhookSecret?: string;
   allowedOrigins?: string[];
   eventBus?: PortalEventBus;
+  rateLimitMax?: number;
 }
 
 export async function createServer(deps?: CreateServerDeps) {
   const config = loadConfig();
   const fastify = Fastify({ logger: false });
+
+  await fastify.register(rateLimitPlugin, {
+    global: true,
+    max: deps?.rateLimitMax ?? 600,
+    timeWindow: '1 minute',
+  });
 
   await fastify.register(rawBodyPlugin, {
     field: 'rawBody',
@@ -137,14 +145,15 @@ export async function createServer(deps?: CreateServerDeps) {
     { config: { rawBody: true } },
     async (request, reply) => {
       const { channelId } = request.params as { channelId: string };
-      logger.info(`Received inbound webhook for channel: ${channelId}`);
-
-      if (!adapterRegistry.has(channelId)) {
+      if (!/^[a-z0-9-]{1,32}$/.test(channelId) || !adapterRegistry.has(channelId)) {
         reply.status(404);
-        return { error: `Channel adapter not registered: ${channelId}` };
+        return { error: 'CHANNEL_ADAPTER_NOT_REGISTERED' };
       }
 
       const adapter = adapterRegistry.get(channelId);
+      const registeredChannelId = adapter.channelId;
+      logger.info(`Received inbound webhook for channel: ${registeredChannelId}`);
+
       if (!adapter.handleWebhook) {
         return {
           status: 'acknowledged',
@@ -197,16 +206,16 @@ export async function createServer(deps?: CreateServerDeps) {
               ? request.body
               : JSON.stringify(request.body ?? {});
         const payloadSha256 = crypto.createHash('sha256').update(rawText).digest('hex');
-        const webhookEventId = eventIdHeader || `${channelId}:${payloadSha256.slice(0, 32)}`;
+        const webhookEventId = eventIdHeader || `${registeredChannelId}:${payloadSha256.slice(0, 32)}`;
         try {
           await tryRecordInboundWebhookEvent(resolvedPool, {
             webhookEventId,
-            source: channelId.toUpperCase(),
+            source: registeredChannelId.toUpperCase(),
             eventType: result.actionTaken ?? 'WEBHOOK',
             payloadSha256,
           });
-        } catch (err) {
-          logger.warn(`Failed to record inbound_webhook_events row for ${channelId}: ${String(err)}`);
+        } catch {
+          logger.warn(`Failed to record inbound_webhook_events row for ${registeredChannelId}`);
         }
       }
 
@@ -216,7 +225,7 @@ export async function createServer(deps?: CreateServerDeps) {
 
   // Stripe billing webhook (rawBody HMAC-SHA256 + 300s replay window + idempotent dedupe)
   if (resolvedPool) {
-    registerStripeWebhookRoutes(fastify, {
+    await registerStripeWebhookRoutes(fastify, {
       pool: resolvedPool,
       webhookSecret: deps?.stripeWebhookSecret ?? config.STRIPE_WEBHOOK_SECRET,
       eventBus,
@@ -224,7 +233,7 @@ export async function createServer(deps?: CreateServerDeps) {
   }
 
   // M7 Portal Control-Plane API routes
-  registerPortalRoutes(fastify, {
+  await registerPortalRoutes(fastify, {
     pool: resolvedPool,
     appDek: deps?.appDek ?? deps?.whatsapp?.routerDeps.appDek,
     kmsEnvelope: deps?.kmsEnvelope ?? deps?.whatsapp?.routerDeps.kmsEnvelope,

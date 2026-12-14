@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
+import rateLimitPlugin from '@fastify/rate-limit';
 import {
   markWebhookEventProcessed,
   tryRecordInboundWebhookEvent,
@@ -122,10 +123,17 @@ interface StripeEventPayload {
   };
 }
 
-export function registerStripeWebhookRoutes(
+export async function registerStripeWebhookRoutes(
   fastify: FastifyInstance,
   config: StripeRoutesConfig,
-): void {
+): Promise<void> {
+  if (!fastify.hasDecorator('rateLimit')) {
+    await fastify.register(rateLimitPlugin, {
+      global: true,
+      max: 600,
+      timeWindow: '1 minute',
+    });
+  }
   fastify.post(
     '/api/webhooks/stripe',
     { config: { rawBody: true } },

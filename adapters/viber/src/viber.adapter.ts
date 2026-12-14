@@ -174,7 +174,12 @@ export class ViberAdapter implements IChannelAdapter {
 
   constructor(options: ViberAdapterOptions = {}) {
     this.fetchFn = options.fetchFn;
-    this.apiBaseUrl = (options.apiBaseUrl ?? VIBER_API_BASE_URL).replace(/\/+$/, '');
+    const rawBaseUrl = options.apiBaseUrl ?? VIBER_API_BASE_URL;
+    let end = rawBaseUrl.length;
+    while (end > 0 && rawBaseUrl.charCodeAt(end - 1) === 47) {
+      end -= 1;
+    }
+    this.apiBaseUrl = rawBaseUrl.slice(0, end);
     this.defaultAuthToken = options.authToken;
   }
 

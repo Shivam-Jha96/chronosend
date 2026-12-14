@@ -208,6 +208,16 @@ export function buildDiscordTimePickerComponents(
   ];
 }
 
+const GATEWAY_HEARTBEAT_POLL_MS = 1_000;
+
+function stripTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return url.slice(0, end);
+}
+
 /**
  * Minimal Gateway v10 WebSocket session helper supporting `HELLO` (op: 10),
  * `HEARTBEAT` (op: 1), and `IDENTIFY` (op: 2).
@@ -215,6 +225,8 @@ export function buildDiscordTimePickerComponents(
 export class DiscordGatewaySession {
   private socket?: DiscordGatewaySocket;
   private heartbeatTimer?: ReturnType<typeof setInterval>;
+  private heartbeatIntervalMs = 41_250;
+  private lastHeartbeatAt = 0;
   private lastSequence: number | null = null;
   private readonly socketFactory: DiscordSocketFactory;
 
@@ -289,10 +301,22 @@ export class DiscordGatewaySession {
   }
 
   private startHeartbeat(intervalMs: number): void {
+    const safeInterval = Number.isFinite(intervalMs)
+      ? Math.min(Math.max(Math.trunc(intervalMs), 5_000), 120_000)
+      : 41_250;
+    this.heartbeatIntervalMs = safeInterval;
+    this.lastHeartbeatAt = Date.now();
+
     if (this.heartbeatTimer) {
       clearInterval(this.heartbeatTimer);
     }
-    this.heartbeatTimer = setInterval(() => this.sendHeartbeat(), intervalMs);
+    this.heartbeatTimer = setInterval(() => {
+      const now = Date.now();
+      if (now - this.lastHeartbeatAt >= this.heartbeatIntervalMs) {
+        this.lastHeartbeatAt = now;
+        this.sendHeartbeat();
+      }
+    }, GATEWAY_HEARTBEAT_POLL_MS);
     if (typeof this.heartbeatTimer.unref === 'function') {
       this.heartbeatTimer.unref();
     }
@@ -335,7 +359,7 @@ export class DiscordAdapter implements IChannelAdapter {
 
   constructor(options: DiscordAdapterOptions = {}) {
     this.fetchFn = options.fetchFn;
-    this.apiBaseUrl = (options.apiBaseUrl ?? DISCORD_API_BASE_URL).replace(/\/+$/, '');
+    this.apiBaseUrl = stripTrailingSlashes(options.apiBaseUrl ?? DISCORD_API_BASE_URL);
     this.publicKeyHex = options.publicKeyHex;
   }
 
