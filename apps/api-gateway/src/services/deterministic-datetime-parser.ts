@@ -208,6 +208,37 @@ function resolveZoneFromToken(
 }
 
 /**
+ * Linear-time whitespace normalizer: trims ends and collapses any consecutive
+ * whitespace run into a single ASCII space (' '). Allows downstream regexes to
+ * use single literal spaces instead of `\s+`/`\s*`, guaranteeing O(N) matching.
+ */
+export function collapseWhitespace(input: string): string {
+  let out = '';
+  let inSpace = true;
+  for (let i = 0; i < input.length; i++) {
+    const code = input.charCodeAt(i);
+    const isWs =
+      code === 32 ||
+      code === 9 ||
+      code === 10 ||
+      code === 13 ||
+      code === 12 ||
+      code === 11 ||
+      code === 160;
+    if (isWs) {
+      if (!inSpace) {
+        out += ' ';
+        inSpace = true;
+      }
+    } else {
+      out += input[i]!;
+      inSpace = false;
+    }
+  }
+  return out.endsWith(' ') ? out.slice(0, -1) : out;
+}
+
+/**
  * Deterministic English-only date & time expression parser (zero AI/LLM, linear-time regexes).
  * Extracts a single scheduled Date in the user's IANA timezone, flagging past dates and
  * ambiguous expressions (e.g. bare "at 7" or "next Tuesday evening") for user confirmation.
@@ -218,19 +249,19 @@ export function parseEnglishDateTimeExpression(
   now = new Date(),
 ): ParsedDateTimeResult {
   const tz = isValidIanaTimeZone(userTimeZone) ? userTimeZone : 'UTC';
-  const trimmed = text.trim();
-  if (!trimmed) return { date: null };
+  const normalized = collapseWhitespace(text);
+  if (!normalized) return { date: null };
 
   // 0. Explicit past-day guard ("yesterday")
-  const pastWord = /\byesterday\b/i.exec(trimmed);
+  const pastWord = /\byesterday\b/i.exec(normalized);
   if (pastWord) {
     return { date: null, matchedText: pastWord[0], isPast: true };
   }
 
   // 1. Relative English offset: "in 5 minutes", "in 2 hours", "in 30m", "in 1 day"
   const relMatch =
-    /\bin\s+(\d{1,4})\s*(minutes?|mins?|m|hours?|hrs?|h|days?|d)\b/i.exec(
-      trimmed,
+    /\bin (\d{1,4}) ?(minutes?|mins?|m|hours?|hrs?|h|days?|d)\b/i.exec(
+      normalized,
     );
   if (relMatch) {
     const qty = Number.parseInt(relMatch[1]!, 10);
@@ -252,7 +283,7 @@ export function parseEnglishDateTimeExpression(
   // 2. Explicit ISO-8601 with Z or numeric offset
   const isoOffsetMatch =
     /\b(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:\.\d{1,3})?(?:Z|[+-]\d{2}:?\d{2}))\b/.exec(
-      trimmed,
+      normalized,
     );
   if (isoOffsetMatch) {
     const parsed = new Date(isoOffsetMatch[1]!);
@@ -270,8 +301,8 @@ export function parseEnglishDateTimeExpression(
 
   // 3. Explicit YYYY-MM-DD with time: "on 2026-12-01 at 16:30", "2026-12-25 00:01 IST"
   const explicitDateMatch =
-    /\b(?:on\s+)?(\d{4})-(\d{2})-(\d{2})(?:[T\s]+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?)?(?:\s+(UTC|GMT|IST|GST|EST|EDT|CST|CDT|MST|MDT|PST|PDT|BST))?\b/i.exec(
-      trimmed,
+    /\b(?:on )?(\d{4})-(\d{2})-(\d{2})(?:[T ](?:at )?(\d{1,2})(?::(\d{2}))? ?(am|pm)?)?(?: (UTC|GMT|IST|GST|EST|EDT|CST|CDT|MST|MDT|PST|PDT|BST))?\b/i.exec(
+      normalized,
     );
   if (explicitDateMatch) {
     const year = Number.parseInt(explicitDateMatch[1]!, 10);
@@ -316,12 +347,12 @@ export function parseEnglishDateTimeExpression(
 
   // 4. Relative day ("today", "tomorrow", "day after tomorrow") + clock time (either order)
   const dayFirstMatch =
-    /\b(day after tomorrow|tomorrow|today)\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s+(UTC|GMT|IST|GST|EST|EDT|CST|CDT|MST|MDT|PST|PDT|BST))?\b/i.exec(
-      trimmed,
+    /\b(day after tomorrow|tomorrow|today) (?:at )?(\d{1,2})(?::(\d{2}))? ?(am|pm)?(?: (UTC|GMT|IST|GST|EST|EDT|CST|CDT|MST|MDT|PST|PDT|BST))?\b/i.exec(
+      normalized,
     );
   const timeFirstDayMatch = !dayFirstMatch
-    ? /\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s+(UTC|GMT|IST|GST|EST|EDT|CST|CDT|MST|MDT|PST|PDT|BST))?\s+(day after tomorrow|tomorrow|today)\b/i.exec(
-        trimmed,
+    ? /\b(?:at )?(\d{1,2})(?::(\d{2}))? ?(am|pm)?(?: (UTC|GMT|IST|GST|EST|EDT|CST|CDT|MST|MDT|PST|PDT|BST))? (day after tomorrow|tomorrow|today)\b/i.exec(
+        normalized,
       )
     : null;
 
@@ -374,8 +405,8 @@ export function parseEnglishDateTimeExpression(
 
   // 5. Weekday + clock time OR period: "on Friday at 08:15 GMT", "Sunday 10:00 AM GST", "next Tuesday evening"
   const weekdayMatch =
-    /\b(?:(on|next)\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b(?:\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?|\s+(morning|afternoon|evening|night))?(?:\s+(UTC|GMT|IST|GST|EST|EDT|CST|CDT|MST|MDT|PST|PDT|BST))?\b/i.exec(
-      trimmed,
+    /\b(?:(on|next) )?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b(?: (?:at )?(\d{1,2})(?::(\d{2}))? ?(am|pm)?| (morning|afternoon|evening|night))?(?: (UTC|GMT|IST|GST|EST|EDT|CST|CDT|MST|MDT|PST|PDT|BST))?\b/i.exec(
+      normalized,
     );
   if (weekdayMatch) {
     const qualifier = weekdayMatch[1]?.toLowerCase();
@@ -440,8 +471,8 @@ export function parseEnglishDateTimeExpression(
 
   // 6. Relative day + period: "tomorrow morning", "today evening", "tonight"
   const dayPeriodMatch =
-    /\b(?:(tomorrow|today)\s+(morning|afternoon|evening|night)|(tonight))\b/i.exec(
-      trimmed,
+    /\b(?:(tomorrow|today) (morning|afternoon|evening|night)|(tonight))\b/i.exec(
+      normalized,
     );
   if (dayPeriodMatch) {
     const dayWord = dayPeriodMatch[1]?.toLowerCase() ?? 'today';
@@ -484,8 +515,8 @@ export function parseEnglishDateTimeExpression(
 
   // 7. Standalone "at <hour>[:<min>] [am|pm]" (e.g., "at 7", "at 15:00", "at 9:30 AM")
   const atTimeMatch =
-    /\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s+(UTC|GMT|IST|GST|EST|EDT|CST|CDT|MST|MDT|PST|PDT|BST))?\b/i.exec(
-      trimmed,
+    /\bat (\d{1,2})(?::(\d{2}))? ?(am|pm)?(?: (UTC|GMT|IST|GST|EST|EDT|CST|CDT|MST|MDT|PST|PDT|BST))?\b/i.exec(
+      normalized,
     );
   if (atTimeMatch) {
     const hRaw = Number.parseInt(atTimeMatch[1]!, 10);

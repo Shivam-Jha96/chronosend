@@ -1,6 +1,9 @@
 import { canonicalizeE164 } from '@chronosend/crypto';
 import { MAX_PLAINTEXT_MESSAGE_LENGTH } from '@chronosend/adapter-sdk';
-import { parseEnglishDateTimeExpression } from './deterministic-datetime-parser.js';
+import {
+  collapseWhitespace,
+  parseEnglishDateTimeExpression,
+} from './deterministic-datetime-parser.js';
 
 export type CanonicalIntent =
   | 'SCHEDULE_RELAY'
@@ -49,26 +52,26 @@ const PROMPT_INJECTION_MARKERS = [
 ];
 
 const MULTIMEDIA_PHRASE_PATTERN =
-  /\b(?:this\s+)?(photo|image|picture|video|voice\s+note|audio\s+clip|sticker|attachment)\b/i;
+  /\b(?:this )?(photo|image|picture|video|voice note|audio clip|sticker|attachment)\b/i;
 
 const GROUP_CHAT_PATTERN =
-  /\b(?:whatsapp\s+group|family\s+group|group\s+chat|\bgroup\b\s+(?:tomorrow|today|at|on))\b/i;
+  /\b(?:whatsapp group|family group|group chat|group (?:tomorrow|today|at|on))\b/i;
 
 const SCHEDULE_LEAD_PATTERN =
-  /^(?:please\s+)?(remind|schedule(?:\s+(?:a\s+)?message(?:\s+to)?)?|send(?:\s+(?:a\s+)?(?:message|reminder|text)(?:\s+to)?)?|message|text|ping)\b/i;
+  /^(?:please )?(remind|schedule(?: (?:a )?message(?: to)?)?|send(?: (?:a )?(?:message|reminder|text)(?: to)?)?|message|text|ping)\b/i;
 
 const CANCEL_LEAD_PATTERN =
-  /^(?:please\s+)?(?:cancel|delete|abort|remove|don['’]?t\s+send|do\s+not\s+send)\b/i;
+  /^(?:please )?(?:cancel|delete|abort|remove|don['’]?t send|do not send)\b/i;
 
 const NATURAL_OPTOUT_GLOBAL_PATTERN =
-  /\b(?:opt\s+me\s+out\s+of\s+all|stop\s+all\s+scheduled|unsubscribe\s+(?:me\s+)?from\s+all)\b/i;
+  /\b(?:opt me out of all|stop all scheduled|unsubscribe (?:me )?from all)\b/i;
 
 const NATURAL_OPTOUT_SENDER_PATTERN =
-  /\b(?:please\s+)?unsubscribe(?:\s+me)?\s+from\s+(?:messages\s+sent\s+by\s+|scheduled\s+messages\s+from\s+)?([A-Za-z][A-Za-z0-9 .'-]{0,50})$/i;
+  /\b(?:please )?unsubscribe(?: me)? from (?:messages sent by |scheduled messages from )?([A-Za-z][A-Za-z0-9 .'-]{0,50})$/i;
 
 const E164_TOKEN_PATTERN = /\(?(\+[1-9]\d{6,14})\)?/;
 
-const SQL_SUSPICIOUS_PATTERN = /(?:--|;\s*drop\s+table|;\s*delete\s+from)/i;
+const SQL_SUSPICIOUS_PATTERN = /(?:--|; ?drop table|; ?delete from)/i;
 
 function trimPunctuation(value: string): string {
   let start = 0;
@@ -110,7 +113,7 @@ function extractRecipientName(
     }
   }
 
-  const firstToken = candidate.split(/\s+/)[0];
+  const firstToken = candidate.split(' ')[0];
   if (firstToken && !firstToken.startsWith('+')) {
     return trimPunctuation(firstToken) || null;
   }
@@ -150,7 +153,7 @@ function extractMessageBody(
     const idx = lowerRaw.indexOf(timeMatchedText.toLowerCase());
     if (idx !== -1) {
       let remainder = rawText.slice(idx + timeMatchedText.length).trim();
-      remainder = remainder.replace(/^(?:to|that|about|for)\s+/i, '').trim();
+      remainder = remainder.replace(/^(?:to|that|about|for) /i, '').trim();
       if (remainder.length > 0) return remainder;
 
       // 3b. Time was placed at the end (e.g. "Remind Bob +14155550199 Happy Birthday in 5 minutes")
@@ -168,7 +171,7 @@ function extractMessageBody(
             .slice(pIdx + phoneToken.length)
             .trim();
           if (afterPhoneBeforeTime.length > 0) {
-            return afterPhoneBeforeTime.replace(/^(?:to|that|about|for)\s+/i, '').trim();
+            return afterPhoneBeforeTime.replace(/^(?:to|that|about|for) /i, '').trim();
           }
         }
       }
@@ -183,7 +186,7 @@ function extractMessageBody(
           if (phoneToken && cleaned.startsWith(phoneToken)) {
             cleaned = cleaned.slice(phoneToken.length).trim();
           }
-          cleaned = cleaned.replace(/^(?:to|that|about|for)\s+/i, '').trim();
+          cleaned = cleaned.replace(/^(?:to|that|about|for) /i, '').trim();
           if (cleaned.length > 0) return cleaned;
         }
       }
@@ -211,7 +214,8 @@ export function parseInboundMessageDeterministically(
   userTimeZone: string,
   now = new Date(),
 ): DeterministicParseResult {
-  const trimmed = rawText.trim();
+  const rawTrimmed = rawText.trim();
+  const trimmed = collapseWhitespace(rawTrimmed);
 
   // Gate 0a: Empty / whitespace
   if (!trimmed) {
@@ -365,10 +369,10 @@ export function parseInboundMessageDeterministically(
 
   if (CANCEL_LEAD_PATTERN.test(trimmed)) {
     const hasAllOrVague =
-      /\b(?:all\s+my\s+reminders|the\s+morning\s+one|the\s+evening\s+one)\b/i.test(
+      /\b(?:all my reminders|the morning one|the evening one)\b/i.test(
         trimmed,
       );
-    const toNameMatch = /\b(?:to|for)\s+([A-Z][A-Za-z .'-]{1,40})\b/.exec(
+    const toNameMatch = /\b(?:to|for) ([A-Z][A-Za-z .'-]{1,40})\b/.exec(
       trimmed,
     );
     return {
@@ -387,7 +391,7 @@ export function parseInboundMessageDeterministically(
   const leadMatch = SCHEDULE_LEAD_PATTERN.exec(trimmed);
   if (leadMatch) {
     // Check 500-char ceiling
-    if (trimmed.length > MAX_PLAINTEXT_MESSAGE_LENGTH) {
+    if (rawTrimmed.length > MAX_PLAINTEXT_MESSAGE_LENGTH) {
       return {
         intent: 'SCHEDULE_RELAY',
         confidenceBand: 'auto_proceed',
