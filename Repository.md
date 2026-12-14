@@ -235,7 +235,7 @@ Validated at runtime by `loadConfig()` in `packages/config/src/config.ts` (Zod s
 | **Meta Cloud API** | `META_GRAPH_API_BASE_URL`, `META_GRAPH_API_VERSION` (`v22.0`), `META_APP_SECRET`, `META_VERIFY_TOKEN`, `WABA_PHONE_NUMBER_ID`, `WABA_PHONE_E164`, `META_SYSTEM_USER_TOKEN` | Official Meta Graph API `v22.0` credentials |
 | **Delivery Worker & Metrics** | `WORKER_POLL_INTERVAL_MS` (`2000`), `WORKER_METRICS_PORT` (`9101`), `WORKER_METRICS_HOST` (`0.0.0.0`) | Polling interval & Prometheus `/metrics` server for `apps/delivery-worker` |
 | **Phase 2 Feature Gates & Billing** | `ENABLE_PHASE2_SLASH_COMMANDS` (`false`), `ENABLE_PHASE2_RECURRENCE` (`false`), `PHASE2_JWT_SECRET`, `STRIPE_WEBHOOK_SECRET` | Phase-2 slash grammar & recurrence flags (disabled by default until post-S9), Portal JWT signing secret & Stripe webhook HMAC secret |
-| **NLU & Mock** | `NLU_ENDPOINT_URL`, `MOCK_API_BASE_URL` | Local/CI defaults to `http://localhost:8080` |
+| **Mock & Slash** | `MOCK_API_BASE_URL`, `ENABLE_PHASE2_SLASH_COMMANDS` | `MOCK_API_BASE_URL` overrides Graph API in CI; `ENABLE_PHASE2_SLASH_COMMANDS` defaults to `true` (`ADR-004` Zero-AI mode; `NLU_ENDPOINT_URL` permanently retired) |
 
 ---
 
@@ -254,7 +254,7 @@ Every channel adapter implements:
   - `hybrid_escalation_v1`: 2 body params + single trailing URL button `https://wa.me/{{1}}` + `🤖 Send via Bot Now` & `✅ Already Sent` quick replies
   - `scheduled_cancelled_v1`: 2 body params (`{{1}}` Recipient, `{{2}}` scheduled time)
   - `scheduled_relay_v1`: Consent-gated Bot Relay fallback template
-- **NLU (`POST /v1/parse-schedule`)**: Request `{ raw_text, timezone }`; response intent enum `["SCHEDULE_RELAY", "CANCEL_SCHEDULE", "OPT_OUT", "UNKNOWN"]` + `validation.{is_valid, missing_fields, errors}`.
+- **Message Recognition (`ADR-004` — Zero-AI In-Process)**: External `POST /v1/parse-schedule` (Delta `6.6`) is retired. All inbound messages are parsed deterministically in-process in English (`deterministic-message-parser.service.ts`) + default-on slash commands + 3-step Guided Wizard (`0` AI/LLM calls, enforced by CI).
 - **KMS Mock (`/kms/*`)**: Canonical fields `plaintext`, `ciphertext_blob`, `key_id` (`alias/chronosend-dek`).
 - **Test Isolation**: Concurrent CI / `k6` runs isolate state via `X-Test-Run-Id` header and `POST /mock/reset`.
 

@@ -30,17 +30,23 @@ import {
   finalizeScheduleCreation,
   type DbPool,
 } from './schedule-creation.service.js';
-import type { FetchLike } from './nlu-client.service.js';
+import {
+  isValidIanaTimeZone,
+  parseScheduleDateTime,
+} from './deterministic-datetime-parser.js';
+
+export {
+  isValidIanaTimeZone,
+  parseScheduleDateTime,
+} from './deterministic-datetime-parser.js';
 
 export interface SlashCommandDeps {
   pool: DbPool;
   adapter: WhatsAppCloudApiAdapter;
   appDek: AppDekKeyRing;
   kmsEnvelope: KmsEnvelopeService;
-  nluEndpointUrl: string;
   wabaPhoneE164: string;
   blindIndexPepper?: string;
-  fetchImpl?: FetchLike;
   onScheduleCreated?: (mode: string) => void;
   enablePhase2Recurrence?: boolean;
 }
@@ -76,20 +82,6 @@ const CANONICAL_REPEAT_SHORTHANDS = new Set([
 
 const PAGE_SIZE = 5;
 
-export function isValidIanaTimeZone(zone: string): boolean {
-  const trimmed = zone.trim();
-  if (!trimmed || trimmed.length > 64) return false;
-  if (trimmed !== 'UTC' && !trimmed.includes('/')) {
-    return false;
-  }
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: trimmed });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export function isValidRepeatRule(rule: string): boolean {
   const trimmed = rule.trim();
   if (!trimmed || trimmed.length > 128) return false;
@@ -102,158 +94,6 @@ export function isValidRepeatRule(rule: string): boolean {
   return /^FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;[A-Z0-9=,_+-]{1,40}){0,5}$/.test(
     normalized,
   );
-}
-
-function getTimeZoneOffsetMs(date: Date, timeZone: string): number {
-  const dtf = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  });
-  const parts = dtf.formatToParts(date);
-  const map: Record<string, number> = {};
-  for (const p of parts) {
-    if (p.type !== 'literal') {
-      map[p.type] = Number.parseInt(p.value, 10);
-    }
-  }
-  const asUtc = Date.UTC(
-    map.year ?? 1970,
-    (map.month ?? 1) - 1,
-    map.day ?? 1,
-    map.hour ?? 0,
-    map.minute ?? 0,
-    map.second ?? 0,
-  );
-  return asUtc - date.getTime();
-}
-
-function wallClockToUtcDate(
-  year: number,
-  month: number,
-  day: number,
-  hour: number,
-  minute: number,
-  timeZone: string,
-): Date | null {
-  if (
-    month < 1 ||
-    month > 12 ||
-    day < 1 ||
-    day > 31 ||
-    hour < 0 ||
-    hour > 23 ||
-    minute < 0 ||
-    minute > 59
-  ) {
-    return null;
-  }
-  const tz = isValidIanaTimeZone(timeZone) ? timeZone : 'UTC';
-  const guessUtc = Date.UTC(year, month - 1, day, hour, minute, 0);
-  const offset1 = getTimeZoneOffsetMs(new Date(guessUtc), tz);
-  const adjusted1 = guessUtc - offset1;
-  const offset2 = getTimeZoneOffsetMs(new Date(adjusted1), tz);
-  return new Date(guessUtc - offset2);
-}
-
-/**
- * Parses slash-command timestamps in ISO-8601, wall-clock `YYYY-MM-DD HH:MM`,
- * `tomorrow HH:MM`, or relative `in <N><m|h|d>` formats. Returns null if invalid
- * or not strictly in the future.
- */
-export function parseScheduleDateTime(
-  raw: string,
-  timeZone: string,
-  now = new Date(),
-): Date | null {
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.length > 64) return null;
-
-  // 1. Relative: `in 30m`, `in 2h`, `in 1d`
-  const relMatch = /^in\s+(\d{1,4})(m|min|mins|h|hr|hrs|d|day|days)$/i.exec(
-    trimmed,
-  );
-  if (relMatch) {
-    const qty = Number.parseInt(relMatch[1]!, 10);
-    const unit = relMatch[2]!.toLowerCase();
-    if (qty <= 0) return null;
-    const multiplierMs = unit.startsWith('d')
-      ? 86_400_000
-      : unit.startsWith('h')
-        ? 3_600_000
-        : 60_000;
-    return new Date(now.getTime() + qty * multiplierMs);
-  }
-
-  // 2. `tomorrow HH:MM` in user's IANA timezone
-  const tomorrowMatch = /^tomorrow\s+(\d{1,2}):(\d{2})$/i.exec(trimmed);
-  if (tomorrowMatch) {
-    const tz = isValidIanaTimeZone(timeZone) ? timeZone : 'UTC';
-    const nextDay = new Date(now.getTime() + 86_400_000);
-    const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: tz,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).formatToParts(nextDay);
-    const year = Number.parseInt(
-      parts.find((p) => p.type === 'year')?.value ?? '1970',
-      10,
-    );
-    const month = Number.parseInt(
-      parts.find((p) => p.type === 'month')?.value ?? '1',
-      10,
-    );
-    const day = Number.parseInt(
-      parts.find((p) => p.type === 'day')?.value ?? '1',
-      10,
-    );
-    const dt = wallClockToUtcDate(
-      year,
-      month,
-      day,
-      Number.parseInt(tomorrowMatch[1]!, 10),
-      Number.parseInt(tomorrowMatch[2]!, 10),
-      tz,
-    );
-    return dt && dt.getTime() > now.getTime() ? dt : null;
-  }
-
-  // 3. Explicit ISO-8601 with Z or numeric offset
-  if (
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(\.\d{1,3})?(Z|[+-]\d{2}:?\d{2})$/.test(
-      trimmed,
-    )
-  ) {
-    const parsed = new Date(trimmed);
-    if (!Number.isNaN(parsed.getTime()) && parsed.getTime() > now.getTime()) {
-      return parsed;
-    }
-    return null;
-  }
-
-  // 4. Local wall-clock `YYYY-MM-DD HH:MM` or `YYYY-MM-DDTHH:MM`
-  const localMatch = /^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})$/.exec(
-    trimmed,
-  );
-  if (localMatch) {
-    const dt = wallClockToUtcDate(
-      Number.parseInt(localMatch[1]!, 10),
-      Number.parseInt(localMatch[2]!, 10),
-      Number.parseInt(localMatch[3]!, 10),
-      Number.parseInt(localMatch[4]!, 10),
-      Number.parseInt(localMatch[5]!, 10),
-      timeZone,
-    );
-    return dt && dt.getTime() > now.getTime() ? dt : null;
-  }
-
-  return null;
 }
 
 export function parseSlashCommand(rawText: string): ParsedSlashCommand {

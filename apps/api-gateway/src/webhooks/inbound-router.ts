@@ -35,11 +35,12 @@ import {
   type DbPool,
 } from '../services/opt-out.service.js';
 import {
+  DETERMINISTIC_HELP_TEXT,
   createScheduleFromInboundText,
   finalizeScheduleCreation,
 } from '../services/schedule-creation.service.js';
+import { parseEnglishDateTimeExpression } from '../services/deterministic-datetime-parser.js';
 import { handlePhase2SlashCommand } from '../services/slash-command.service.js';
-import type { FetchLike } from '../services/nlu-client.service.js';
 
 export interface InboundContactCard {
   name?: {
@@ -73,16 +74,14 @@ export interface InboundRouterDeps {
   adapter: WhatsAppCloudApiAdapter;
   appDek: AppDekKeyRing;
   kmsEnvelope: KmsEnvelopeService;
-  nluEndpointUrl: string;
   wabaPhoneE164: string;
   blindIndexPepper?: string;
-  fetchImpl?: FetchLike;
   onOptOutMetric?: (tier: 'GLOBAL' | 'PER_SENDER') => void;
   onCascadeCancelled?: (tier: 'GLOBAL' | 'PER_SENDER', count: number) => void;
   onOptOutDuration?: (tier: 'GLOBAL' | 'PER_SENDER', durationSeconds: number) => void;
   onScheduleCreated?: (mode: string) => void;
   onPersonalSendConfirmed?: () => void;
-  /** Feature flag gating Phase-2 slash commands (FR-CLI-03..06 / #48). Defaults to false in Phase 1. */
+  /** Deterministic slash commands (FR-CLI-03..06 / ADR-004). Enabled by default in zero-AI mode. */
   enablePhase2SlashCommands?: boolean;
   /** Feature flag gating Phase-2 wall-clock recurrence (FR-REC-01..04 / #4). Defaults to false. */
   enablePhase2Recurrence?: boolean;
@@ -260,6 +259,65 @@ export async function routeInboundWhatsAppMessage(
       );
       return;
     }
+
+    if (buttonId === 'BTN_START_GUIDED_SCHEDULE') {
+      await upsertConversationState(deps.pool, {
+        senderPhoneHash: phoneBlindIdx,
+        stateStep: 'GUIDED_AWAITING_RECIPIENT',
+        draftPayloadEncrypted: deps.appDek.encryptProfileField(JSON.stringify({})),
+        ttlMinutes: 15,
+      });
+      await deps.adapter.sendText(
+        senderE164,
+        'Step 1/3: Who should receive the message? Share their WhatsApp contact card or reply with their E.164 phone number (e.g. +14155550199).',
+      );
+      return;
+    }
+
+    if (buttonId === 'CONFIRM_DRAFT') {
+      const pending = await getActiveConversationState(deps.pool, phoneBlindIdx);
+      if (
+        pending?.state_step === 'AWAITING_SCHEDULE_CONFIRM' &&
+        pending.draft_payload_encrypted
+      ) {
+        const buf = Buffer.isBuffer(pending.draft_payload_encrypted)
+          ? pending.draft_payload_encrypted
+          : Buffer.from(pending.draft_payload_encrypted, 'base64');
+        const { plaintext: rawJson } = deps.appDek.decryptProfileField(buf);
+        const draft = JSON.parse(rawJson) as {
+          recipientE164: string;
+          recipientName: string;
+          scheduledAtIso: string;
+          messageBody: string;
+          repeatRule?: string;
+        };
+        await clearConversationState(deps.pool, phoneBlindIdx);
+        await finalizeScheduleCreation(deps, {
+          sender: user,
+          senderE164,
+          recipientE164: draft.recipientE164,
+          recipientName: draft.recipientName || 'Recipient',
+          scheduledAt: new Date(draft.scheduledAtIso),
+          messageBody: draft.messageBody,
+          repeatRule: deps.enablePhase2Recurrence ? draft.repeatRule : undefined,
+        });
+      } else {
+        await deps.adapter.sendText(
+          senderE164,
+          'That draft has expired. Please send your schedule again or reply HELP.',
+        );
+      }
+      return;
+    }
+
+    if (buttonId === 'DISCARD_DRAFT') {
+      await clearConversationState(deps.pool, phoneBlindIdx);
+      await deps.adapter.sendText(
+        senderE164,
+        'Draft discarded. Send HELP or /schedule whenever you are ready.',
+      );
+      return;
+    }
   }
 
   // 2. Active conversation_states continuation (checked BEFORE non-text rejection so WhatsApp contact cards work!)
@@ -311,6 +369,146 @@ export async function routeInboundWhatsAppMessage(
           : new Date(Date.now() + 3600_000),
         messageBody: draft.messageBody,
         repeatRule: deps.enablePhase2Recurrence ? draft.repeatRule : undefined,
+      });
+      return;
+    }
+
+    if (
+      activeState.state_step === 'GUIDED_AWAITING_RECIPIENT' &&
+      (msg.type === 'text' || msg.type === 'contacts')
+    ) {
+      let candidatePhone: string | undefined;
+      let contactName: string | undefined;
+      if (msg.type === 'contacts') {
+        const extracted = extractPhoneFromContactCards(msg.contacts);
+        candidatePhone = extracted.rawPhone;
+        contactName = extracted.formattedName;
+      } else {
+        const textVal = (msg.text?.body ?? '').trim();
+        const phoneMatch = /\+?[1-9]\d{6,14}/.exec(textVal);
+        if (phoneMatch) {
+          candidatePhone = phoneMatch[0].startsWith('+')
+            ? phoneMatch[0]
+            : `+${phoneMatch[0]}`;
+        }
+      }
+      if (!candidatePhone) {
+        await deps.adapter.sendText(
+          senderE164,
+          'Please provide a valid E.164 phone number (e.g. +14155550199) or share a WhatsApp contact card.',
+        );
+        return;
+      }
+      const recipientE164 = canonicalizeE164(candidatePhone);
+      await upsertConversationState(deps.pool, {
+        senderPhoneHash: phoneBlindIdx,
+        stateStep: 'GUIDED_AWAITING_TIME',
+        draftPayloadEncrypted: deps.appDek.encryptProfileField(
+          JSON.stringify({
+            recipientE164,
+            recipientName: contactName ?? 'Recipient',
+          }),
+        ),
+        ttlMinutes: 15,
+      });
+      await deps.adapter.sendText(
+        senderE164,
+        'Step 2/3: When should this message be sent? Reply e.g. "tomorrow at 9:00 AM", "in 30m", or "2026-12-20 16:30".',
+      );
+      return;
+    }
+
+    if (
+      activeState.state_step === 'GUIDED_AWAITING_TIME' &&
+      activeState.draft_payload_encrypted &&
+      msg.type === 'text'
+    ) {
+      const timeText = (msg.text?.body ?? '').trim();
+      const parsedTime = parseEnglishDateTimeExpression(
+        timeText,
+        user.timezone || 'UTC',
+      );
+      if (!parsedTime.date || parsedTime.isPast) {
+        await deps.adapter.sendText(
+          senderE164,
+          'Please reply with a valid future English time (e.g. "tomorrow at 9:00 AM", "in 30m", or "2026-12-20 16:30").',
+        );
+        return;
+      }
+
+      const buf = Buffer.isBuffer(activeState.draft_payload_encrypted)
+        ? activeState.draft_payload_encrypted
+        : Buffer.from(activeState.draft_payload_encrypted, 'base64');
+      const { plaintext: rawJson } = deps.appDek.decryptProfileField(buf);
+      const draft = JSON.parse(rawJson) as {
+        recipientE164: string;
+        recipientName?: string;
+        messageBody?: string | null;
+      };
+
+      if (draft.messageBody) {
+        await clearConversationState(deps.pool, phoneBlindIdx);
+        await finalizeScheduleCreation(deps, {
+          sender: user,
+          senderE164,
+          recipientE164: draft.recipientE164,
+          recipientName: draft.recipientName ?? 'Recipient',
+          scheduledAt: parsedTime.date,
+          messageBody: draft.messageBody,
+        });
+        return;
+      }
+
+      await upsertConversationState(deps.pool, {
+        senderPhoneHash: phoneBlindIdx,
+        stateStep: 'GUIDED_AWAITING_MESSAGE',
+        draftPayloadEncrypted: deps.appDek.encryptProfileField(
+          JSON.stringify({
+            recipientE164: draft.recipientE164,
+            recipientName: draft.recipientName ?? 'Recipient',
+            scheduledAtIso: parsedTime.date.toISOString(),
+          }),
+        ),
+        ttlMinutes: 15,
+      });
+      await deps.adapter.sendText(
+        senderE164,
+        'Step 3/3: What plain-text message should be sent (max 500 characters)?',
+      );
+      return;
+    }
+
+    if (
+      activeState.state_step === 'GUIDED_AWAITING_MESSAGE' &&
+      activeState.draft_payload_encrypted &&
+      msg.type === 'text'
+    ) {
+      const bodyText = (msg.text?.body ?? '').trim();
+      const check = validatePlainTextAndMedia('text', bodyText);
+      if (!check.allowed) {
+        await deps.adapter.sendText(
+          senderE164,
+          check.errorMessage ?? 'Message must be plain text up to 500 characters.',
+        );
+        return;
+      }
+      const buf = Buffer.isBuffer(activeState.draft_payload_encrypted)
+        ? activeState.draft_payload_encrypted
+        : Buffer.from(activeState.draft_payload_encrypted, 'base64');
+      const { plaintext: rawJson } = deps.appDek.decryptProfileField(buf);
+      const draft = JSON.parse(rawJson) as {
+        recipientE164: string;
+        recipientName?: string;
+        scheduledAtIso: string;
+      };
+      await clearConversationState(deps.pool, phoneBlindIdx);
+      await finalizeScheduleCreation(deps, {
+        sender: user,
+        senderE164,
+        recipientE164: draft.recipientE164,
+        recipientName: draft.recipientName ?? 'Recipient',
+        scheduledAt: new Date(draft.scheduledAtIso),
+        messageBody: bodyText,
       });
       return;
     }
@@ -488,15 +686,29 @@ export async function routeInboundWhatsAppMessage(
     }
   }
 
-  // 4b. Phase-2 Power-User Slash Grammar (FR-CLI-03..06 / #48, gated behind feature flag)
+  if (upper === 'HELP' || upper === '?') {
+    await deps.adapter.sendInteractiveButtons(
+      senderE164,
+      DETERMINISTIC_HELP_TEXT,
+      [
+        {
+          type: 'reply',
+          reply: { id: 'BTN_START_GUIDED_SCHEDULE', title: '📅 New Schedule' },
+        },
+      ],
+    );
+    return;
+  }
+
+  // 4b. Deterministic Slash Grammar (FR-CLI-03..06 / ADR-004, enabled by default in zero-AI mode)
   if (rawText.startsWith('/')) {
     const slashEnabled =
       deps.enablePhase2SlashCommands ??
-      process.env.ENABLE_PHASE2_SLASH_COMMANDS === 'true';
+      process.env.ENABLE_PHASE2_SLASH_COMMANDS !== 'false';
     if (!slashEnabled) {
       await deps.adapter.sendText(
         senderE164,
-        'Power-user slash commands are part of Phase 2 and are not enabled yet. Send a natural-language schedule request instead.',
+        'Power-user slash commands are part of Phase 2 and are not enabled yet. Send a deterministic English schedule request or reply HELP.',
       );
       return;
     }
@@ -510,11 +722,12 @@ export async function routeInboundWhatsAppMessage(
     return;
   }
 
-  // 5. Default fallthrough to ScheduleCreationService
+  // 5. Deterministic English Schedule Recognizer (Zero AI / Zero External NLU)
   await createScheduleFromInboundText(deps, {
     sender: user,
     senderE164,
     rawText,
     messageType: msg.type,
+    metaMessageId: msg.id,
   });
 }
