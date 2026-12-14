@@ -216,10 +216,6 @@ export function childLogger(
   return parent.child(bindings);
 }
 
-function sanitizeLogMessage(msg: string): string {
-  return String(msg).replace(/[\r\n]/g, ' ');
-}
-
 /**
  * Emits a structured security/compliance audit log entry.
  */
@@ -228,8 +224,7 @@ export function logAudit(
   meta: LogContext = {},
   instance: PinoInstance = rootPino
 ): void {
-  const safeEvent = sanitizeLogMessage(event);
-  instance.info({ audit: true, audit_event: safeEvent, ...meta }, `audit:${safeEvent}`);
+  instance.info({ audit: true, audit_event: event, ...meta }, `audit:${event}`);
 }
 
 /**
@@ -254,39 +249,35 @@ export class Logger {
   }
 
   public info(msg: string, meta?: LogContext): void {
-    const safeMsg = sanitizeLogMessage(msg);
     if (meta) {
-      this.pinoLogger.info(meta, safeMsg);
+      this.pinoLogger.info(meta, msg);
     } else {
-      this.pinoLogger.info(safeMsg);
+      this.pinoLogger.info(msg);
     }
   }
 
   public warn(msg: string, meta?: LogContext): void {
-    const safeMsg = sanitizeLogMessage(msg);
     if (meta) {
-      this.pinoLogger.warn(meta, safeMsg);
+      this.pinoLogger.warn(meta, msg);
     } else {
-      this.pinoLogger.warn(safeMsg);
+      this.pinoLogger.warn(msg);
     }
   }
 
   public error(msg: string, error?: unknown, meta?: LogContext): void {
-    const safeMsg = sanitizeLogMessage(msg);
     const errPayload =
       error instanceof Error
         ? { message: scrubE164(error.message), stack: error.stack ? scrubE164(error.stack) : undefined }
         : error;
 
-    this.pinoLogger.error({ ...(meta ?? {}), error: errPayload }, safeMsg);
+    this.pinoLogger.error({ ...(meta ?? {}), error: errPayload }, msg);
   }
 
   public debug(msg: string, meta?: LogContext): void {
-    const safeMsg = sanitizeLogMessage(msg);
     if (meta) {
-      this.pinoLogger.debug(meta, safeMsg);
+      this.pinoLogger.debug(meta, msg);
     } else {
-      this.pinoLogger.debug(safeMsg);
+      this.pinoLogger.debug(msg);
     }
   }
 
