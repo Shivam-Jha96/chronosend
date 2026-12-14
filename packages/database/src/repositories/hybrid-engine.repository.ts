@@ -1,5 +1,7 @@
 import { Pool, PoolClient } from 'pg';
+import { ScheduledMessageStatus } from '@chronosend/types';
 import { ScheduledMessageRow } from './schedules.repository.js';
+import { advanceOrFinalizeRecurringRowTx, isRecurringRow } from './recurrence-advance.js';
 
 type Queryable = Pool | PoolClient;
 
@@ -177,6 +179,7 @@ export async function expireUnconfirmedPersonalOnly(
   try {
     await client.query('BEGIN');
 
+    // Non-recurring one-shot personal-only rows transition to terminal EXPIRED
     const result = await client.query<ScheduledMessageRow>(
       `WITH due AS (
          SELECT id
@@ -185,6 +188,7 @@ export async function expireUnconfirmedPersonalOnly(
            AND scheduled_at <= NOW() - INTERVAL '10 minutes'
            AND personal_send_confirmed_at IS NULL
            AND auto_fallback = FALSE
+           AND recurrence_rule IS NULL
          ORDER BY scheduled_at ASC
          LIMIT $1
          FOR UPDATE SKIP LOCKED
@@ -214,8 +218,36 @@ export async function expireUnconfirmedPersonalOnly(
       );
     }
 
+    // Recurring personal-only rows emit MISFIRED and advance in-place instead of dying (FR-REC-01)
+    const recurringDue = await client.query<ScheduledMessageRow>(
+      `SELECT *
+       FROM scheduled_messages
+       WHERE status = 'AWAITING_CONFIRMATION'
+         AND scheduled_at <= NOW() - INTERVAL '10 minutes'
+         AND personal_send_confirmed_at IS NULL
+         AND auto_fallback = FALSE
+         AND recurrence_rule IS NOT NULL
+       ORDER BY scheduled_at ASC
+       LIMIT $1
+       FOR UPDATE SKIP LOCKED`,
+      [limit]
+    );
+
+    const processedRecurring: ScheduledMessageRow[] = [];
+    for (const recRow of recurringDue.rows) {
+      const adv = await advanceOrFinalizeRecurringRowTx(client, recRow, {
+        fromStatus: ScheduledMessageStatus.AWAITING_CONFIRMATION,
+        completionStatus: ScheduledMessageStatus.EXPIRED,
+        actor: 'SYSTEM',
+        reasonMeta: 'T+10m recurring personal-only unconfirmed (MISFIRED)',
+        currentOccurrenceMisfired: true,
+        shredOnComplete: false,
+      });
+      processedRecurring.push(adv.row);
+    }
+
     await client.query('COMMIT');
-    return result.rows;
+    return [...result.rows, ...processedRecurring];
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
@@ -297,6 +329,7 @@ export async function completeBotRelayAndShred(
   try {
     await client.query('BEGIN');
 
+    // Fast-path for one-shot non-recurring rows: immediate crypto-shred (Erratum A.2 #2)
     const updated = await client.query<ScheduledMessageRow>(
       `UPDATE scheduled_messages
        SET status = 'SENT_VIA_BOT',
@@ -312,31 +345,59 @@ export async function completeBotRelayAndShred(
        WHERE id = $1
          AND lease_owner = $2
          AND status = 'DISPATCHING'
+         AND recurrence_rule IS NULL
        RETURNING *`,
       [input.messageId, input.workerId, input.metaMessageId]
     );
 
     const row = updated.rows[0];
-    if (!row) {
+    if (row) {
+      await client.query(
+        `INSERT INTO scheduled_message_events (
+           message_id,
+           from_status,
+           to_status,
+           version,
+           actor,
+           reason
+         )
+         VALUES ($1, 'DISPATCHING', 'SENT_VIA_BOT', $2, 'WORKER', 'Bot relay delivered and crypto-shredded')`,
+        [row.id, row.version]
+      );
+
+      await client.query('COMMIT');
+      return row;
+    }
+
+    // Check for active recurring row: advance in-place without shredding unless series completed (ADR-003)
+    const recurringCheck = await client.query<ScheduledMessageRow>(
+      `SELECT *
+       FROM scheduled_messages
+       WHERE id = $1
+         AND lease_owner = $2
+         AND status = 'DISPATCHING'
+         AND recurrence_rule IS NOT NULL
+       FOR UPDATE`,
+      [input.messageId, input.workerId]
+    );
+
+    const recurringRow = recurringCheck.rows[0];
+    if (!recurringRow || !isRecurringRow(recurringRow)) {
       await client.query('COMMIT');
       return null;
     }
 
-    await client.query(
-      `INSERT INTO scheduled_message_events (
-         message_id,
-         from_status,
-         to_status,
-         version,
-         actor,
-         reason
-       )
-       VALUES ($1, 'DISPATCHING', 'SENT_VIA_BOT', $2, 'WORKER', 'Bot relay delivered and crypto-shredded')`,
-      [row.id, row.version]
-    );
+    const result = await advanceOrFinalizeRecurringRowTx(client, recurringRow, {
+      fromStatus: ScheduledMessageStatus.DISPATCHING,
+      completionStatus: ScheduledMessageStatus.SENT_VIA_BOT,
+      actor: 'WORKER',
+      reasonMeta: 'Bot relay delivered',
+      metaMessageId: input.metaMessageId,
+      shredOnComplete: true,
+    });
 
     await client.query('COMMIT');
-    return row;
+    return result.row;
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
@@ -352,6 +413,36 @@ export async function recordBotRelayFailure(
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+
+    // If non-permanent failure occurs on a recurring row that would exhaust max_retries,
+    // emit MISFIRED and advance in-place so a transient Meta 503 never kills an active series.
+    if (!input.permanent) {
+      const recCheck = await client.query<ScheduledMessageRow>(
+        `SELECT *
+         FROM scheduled_messages
+         WHERE id = $1
+           AND lease_owner = $2
+           AND status = 'DISPATCHING'
+           AND recurrence_rule IS NOT NULL
+           AND retry_count + 1 >= max_retries
+         FOR UPDATE`,
+        [input.messageId, input.workerId]
+      );
+
+      const recRow = recCheck.rows[0];
+      if (recRow && isRecurringRow(recRow)) {
+        const adv = await advanceOrFinalizeRecurringRowTx(client, recRow, {
+          fromStatus: ScheduledMessageStatus.DISPATCHING,
+          completionStatus: ScheduledMessageStatus.FAILED,
+          actor: 'WORKER',
+          reasonMeta: `Transient retries exhausted (${input.errorCode}: ${input.errorMessage})`,
+          currentOccurrenceMisfired: true,
+          shredOnComplete: false,
+        });
+        await client.query('COMMIT');
+        return adv.row;
+      }
+    }
 
     const updated = await client.query<ScheduledMessageRow>(
       `UPDATE scheduled_messages
@@ -408,6 +499,82 @@ export async function recordBotRelayFailure(
 
     await client.query('COMMIT');
     return row;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export interface FastForwardSweepResult {
+  fastForwardedCount: number;
+  misfiredCount: number;
+  completedCount: number;
+}
+
+/**
+ * Startup & periodic reboot fast-forward sweep for overdue recurring series (`FR-REC-04`).
+ * Recovers overdue active recurring rows (>15m past scheduled_at) and unshredded
+ * LEASE_RETRIES_EXHAUSTED rows without emitting a catch-up spam burst.
+ */
+export async function fastForwardOverdueRecurringSchedules(
+  pool: Pool,
+  limit = 50,
+  now = new Date()
+): Promise<FastForwardSweepResult> {
+  const client = await pool.connect();
+  let fastForwardedCount = 0;
+  let misfiredCount = 0;
+  let completedCount = 0;
+
+  try {
+    await client.query('BEGIN');
+
+    const overdue = await client.query<ScheduledMessageRow>(
+      `SELECT *
+       FROM scheduled_messages
+       WHERE recurrence_rule IS NOT NULL
+         AND (
+           (
+             status IN ('PENDING', 'NOTIFIED', 'FAST_TRACK')
+             AND scheduled_at < NOW() - INTERVAL '15 minutes'
+           )
+           OR (
+             status = 'FAILED'
+             AND error_code = 'LEASE_RETRIES_EXHAUSTED'
+             AND dek_encrypted <> E'\\x00'::bytea
+           )
+         )
+       ORDER BY scheduled_at ASC
+       LIMIT $1
+       FOR UPDATE SKIP LOCKED`,
+      [limit]
+    );
+
+    for (const row of overdue.rows) {
+      if (!isRecurringRow(row)) continue;
+
+      const adv = await advanceOrFinalizeRecurringRowTx(client, row, {
+        fromStatus: row.status,
+        completionStatus: ScheduledMessageStatus.EXPIRED,
+        actor: 'SYSTEM',
+        reasonMeta: 'Reboot/outage fast-forward recovery (MISFIRED)',
+        currentOccurrenceMisfired: true,
+        shredOnComplete: false,
+        now,
+      });
+
+      misfiredCount += adv.misfiredCount;
+      if (adv.advanced) {
+        fastForwardedCount += 1;
+      } else if (adv.seriesCompleted) {
+        completedCount += 1;
+      }
+    }
+
+    await client.query('COMMIT');
+    return { fastForwardedCount, misfiredCount, completedCount };
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;

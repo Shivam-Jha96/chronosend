@@ -8,6 +8,7 @@ import {
   claimBotRelayCasLease,
   completeBotRelayAndShred,
   recordBotRelayFailure,
+  fastForwardOverdueRecurringSchedules,
   isGlobalCircuitBreakerActive,
   LeaseReaperFallbackLoop
 } from '@chronosend/database';
@@ -25,6 +26,7 @@ import {
   buildHybridEscalationTemplate,
   buildScheduledRelayTemplate
 } from '@chronosend/adapter-whatsapp-cloud-api';
+import { adapterRegistry } from '@chronosend/adapter-registry';
 import { Logger } from '@chronosend/logger';
 import type { WorkerMetrics } from './metrics.js';
 
@@ -354,24 +356,47 @@ export class HybridLifecycleEngine {
         const messageBody = bodyEnv.plaintext;
         const senderFirstName = extractFirstName(senderName);
 
-        const template = buildScheduledRelayTemplate({
-          senderName,
-          senderE164: senderPhone,
-          plaintext: messageBody,
-          senderFirstName,
-          jobId: claimed.id
-        });
+        let dispatchedExternalId: string;
+        if (claimed.channel_id && claimed.channel_id !== 'whatsapp-cloud-api') {
+          const channelAdapter = adapterRegistry.get(claimed.channel_id);
+          const channelReceipt = await channelAdapter.sendMessage({
+            id: claimed.id,
+            userId: claimed.user_id,
+            channelAccountId: claimed.platform_session_id ?? claimed.user_id,
+            channelId: claimed.channel_id as Parameters<typeof adapterRegistry.get>[0],
+            recipientId: recipientPhone,
+            payload: { text: messageBody },
+            scheduledFor: claimed.scheduled_at,
+            timezone: claimed.sender_timezone,
+            idempotencyKey: claimed.idempotency_key,
+            retryCount: claimed.retry_count,
+            status: claimed.status,
+            dispatchMode: claimed.dispatch_mode,
+            autoFallback: claimed.auto_fallback,
+            version: claimed.version,
+          });
+          dispatchedExternalId = channelReceipt.externalMessageId ?? `${claimed.channel_id}:${claimed.id}`;
+        } else {
+          const template = buildScheduledRelayTemplate({
+            senderName,
+            senderE164: senderPhone,
+            plaintext: messageBody,
+            senderFirstName,
+            jobId: claimed.id
+          });
 
-        const receipt = await this.adapter.sendTemplate(
-          recipientPhone,
-          template,
-          claimed.idempotency_key
-        );
+          const receipt = await this.adapter.sendTemplate(
+            recipientPhone,
+            template,
+            claimed.idempotency_key
+          );
+          dispatchedExternalId = receipt.wamid;
+        }
 
         const completed = await completeBotRelayAndShred(this.pool, {
           messageId: claimed.id,
           workerId: this.workerId,
-          metaMessageId: receipt.wamid
+          metaMessageId: dispatchedExternalId
         });
 
         if (completed) {
@@ -418,7 +443,30 @@ export class HybridLifecycleEngine {
     };
   }
 
+  /**
+   * Startup and periodic reboot fast-forward sweep for overdue recurring schedules (`FR-REC-04`).
+   */
+  public async processOverdueRecurringSchedules(batchSize = this.batchSize): Promise<number> {
+    if (typeof this.pool?.connect !== 'function') {
+      return 0;
+    }
+    try {
+      const res = await fastForwardOverdueRecurringSchedules(this.pool, batchSize);
+      if (res.misfiredCount > 0) {
+        this.metrics?.misfiredRecurrencesCounter.inc(res.misfiredCount);
+        this.logger.warn(
+          `Fast-forwarded ${res.fastForwardedCount} overdue recurring series (${res.misfiredCount} MISFIRED, ${res.completedCount} completed)`
+        );
+      }
+      return res.fastForwardedCount;
+    } catch (err) {
+      this.logger.error('Overdue recurring schedule fast-forward sweep failed', err as Error);
+      return 0;
+    }
+  }
+
   public async tick(): Promise<EngineTickResult> {
+    await this.processOverdueRecurringSchedules();
     const notified = await this.processDueNotifications();
     const dispatchedCards = await this.processDueDispatchCards();
     const escalated = await this.processDueEscalations();
@@ -435,6 +483,9 @@ export class HybridLifecycleEngine {
   public start(pollIntervalMs = 2000): void {
     if (this.running) return;
     this.running = true;
+
+    // Immediate startup reboot fast-forward sweep (FR-REC-04)
+    void this.processOverdueRecurringSchedules();
 
     if (this.enableLeaseReaperFallback && !this.reaperLoop) {
       this.reaperLoop = new LeaseReaperFallbackLoop(

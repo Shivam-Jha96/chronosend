@@ -1,34 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { DateTime } from 'luxon';
 import { describe, it, expect } from 'vitest';
+import {
+  computeNextMonthlyAnchor,
+  computeNextOccurrence,
+  fastForwardOverdue,
+  parseRecurrenceRule,
+} from '../../packages/temporal/dist/index.js';
 
 const dstPath = path.resolve(process.cwd(), 'tests/datasets/temporal_dst_39_cases.json');
 const dstDataset = JSON.parse(fs.readFileSync(dstPath, 'utf8'));
-
-function daysInMonth(year: number, month1Based: number): number {
-  return new Date(Date.UTC(year, month1Based, 0)).getUTCDate();
-}
-
-/** Calendar-anchored month-end recurrence step (FR-REC-03). */
-function computeNextMonthlyAnchor(fromLocal: string, anchorDay: number, rule: 'MONTHLY' | 'YEARLY'): string {
-  const [datePart, timePart] = fromLocal.split('T');
-  const [y, m] = datePart.split('-').map(Number);
-  let nextYear = y;
-  let nextMonth = m;
-  if (rule === 'MONTHLY') {
-    nextMonth += 1;
-    if (nextMonth > 12) {
-      nextMonth = 1;
-      nextYear += 1;
-    }
-  } else {
-    nextYear += 1;
-  }
-  const clampedDay = Math.min(anchorDay, daysInMonth(nextYear, nextMonth));
-  const mm = String(nextMonth).padStart(2, '0');
-  const dd = String(clampedDay).padStart(2, '0');
-  return `${nextYear}-${mm}-${dd}T${timePart}`;
-}
 
 /** Formats UTC instant into an IANA timezone's local YYYY-MM-DDTHH:mm wall clock. */
 function formatLocalWallClock(utcIso: string, timeZone: string): string {
@@ -39,28 +21,10 @@ function formatLocalWallClock(utcIso: string, timeZone: string): string {
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
-    hourCycle: 'h23'
+    hourCycle: 'h23',
   }).formatToParts(new Date(utcIso));
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
   return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
-}
-
-/** Fast-forwards overdue HOURLY/DAILY jobs strictly past NOW() without catch-up burst (FR-REC-04). */
-function fastForwardOverdue(
-  lastScheduledUtc: string,
-  nowUtc: string,
-  rule: 'HOURLY' | 'DAILY'
-): { misfiredCount: number; nextUtc: string } {
-  const stepMs = rule === 'HOURLY' ? 3_600_000 : 86_400_000;
-  const startMs = Date.parse(lastScheduledUtc);
-  const nowMs = Date.parse(nowUtc);
-  let misfiredCount = 0;
-  let candidate = startMs + stepMs;
-  while (candidate <= nowMs) {
-    misfiredCount += 1;
-    candidate += stepMs;
-  }
-  return { misfiredCount, nextUtc: new Date(candidate).toISOString().replace('.000Z', 'Z') };
 }
 
 describe('Phase 2 (M5 / EPIC-05) — 39-Case Wall-Clock Recurrence & DST Verification Harness', () => {
@@ -78,29 +42,42 @@ describe('Phase 2 (M5 / EPIC-05) — 39-Case Wall-Clock Recurrence & DST Verific
       dst_fall_back: 8,
       month_end_anchor: 10,
       timezone_travel: 6,
-      reboot_misfire_fast_forward: 5
+      reboot_misfire_fast_forward: 5,
     });
   });
 
-  it('TC-TMP-01..18: verifies DST spring-forward and fall-back local wall-clock & offset invariants', () => {
+  it('TC-TMP-01..18: verifies DST spring-forward and fall-back local wall-clock & offset invariants via @chronosend/temporal', () => {
     const dstCases = dstDataset.cases.filter(
       (c: { group: string }) => c.group === 'dst_spring_forward' || c.group === 'dst_fall_back'
     );
     expect(dstCases).toHaveLength(18);
     for (const c of dstCases) {
-      const utcCandidate = new Date(`${c.expected_next_local}:00${c.expected_next_offset}`).toISOString();
-      expect(formatLocalWallClock(utcCandidate, c.timezone)).toBe(c.expected_next_local);
+      const [nomHour, nomMin] = String(c.nominal_wall_time).split(':').map(Number);
+      const fromDt = DateTime.fromISO(c.from_local, { zone: c.timezone });
+      expect(fromDt.isValid).toBe(true);
+
+      const nextUtcDate = computeNextOccurrence(fromDt.toJSDate(), c.rule, c.timezone, {
+        wallClockHour: nomHour,
+        wallClockMinute: nomMin,
+      });
+      const expectedUtcDate = new Date(`${c.expected_next_local}:00${c.expected_next_offset}`);
+
+      expect(formatLocalWallClock(nextUtcDate.toISOString(), c.timezone)).toBe(c.expected_next_local);
+      expect(nextUtcDate.getTime()).toBe(expectedUtcDate.getTime());
+
       if (c.group === 'dst_fall_back') {
         expect(c.expected_occurrence_count).toBe(1);
       }
     }
   });
 
-  it('TC-TMP-19..28: preserves month-end anchor days across Feb 28, leap Feb 29, Apr 30 & restores 31st', () => {
+  it('TC-TMP-19..28: preserves month-end anchor days across Feb 28, leap Feb 29, Apr 30 & restores 31st via @chronosend/temporal', () => {
     const monthEndCases = dstDataset.cases.filter((c: { group: string }) => c.group === 'month_end_anchor');
     expect(monthEndCases).toHaveLength(10);
     for (const c of monthEndCases) {
-      expect(computeNextMonthlyAnchor(c.from_local, c.anchor_day, c.rule)).toBe(c.expected_next_local);
+      expect(computeNextMonthlyAnchor(c.from_local, c.anchor_day, c.rule, 1, c.timezone)).toBe(
+        c.expected_next_local
+      );
     }
   });
 
@@ -119,7 +96,7 @@ describe('Phase 2 (M5 / EPIC-05) — 39-Case Wall-Clock Recurrence & DST Verific
     }
   });
 
-  it('TC-TMP-35..39: fast-forwards overdue jobs cleanly & enforces per-occurrence reset invariants', () => {
+  it('TC-TMP-35..39: fast-forwards overdue jobs cleanly via @chronosend/temporal & enforces per-occurrence reset invariants', () => {
     const rebootCases = dstDataset.cases.filter((c: { group: string }) => c.group === 'reboot_misfire_fast_forward');
     expect(rebootCases).toHaveLength(5);
 
@@ -137,5 +114,11 @@ describe('Phase 2 (M5 / EPIC-05) — 39-Case Wall-Clock Recurrence & DST Verific
         expect(c.active_rows_per_series).toBe(1);
       }
     }
+
+    // Verify shorthand & RFC-5545 parsing round-trip
+    expect(parseRecurrenceRule('weekdays').canonical).toBe('FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR');
+    expect(parseRecurrenceRule('RRULE:FREQ=DAILY;INTERVAL=2;COUNT=5').canonical).toBe(
+      'FREQ=DAILY;INTERVAL=2;COUNT=5'
+    );
   });
 });

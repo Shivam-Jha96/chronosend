@@ -45,6 +45,26 @@ export const envSchema = z.object({
   WORKER_METRICS_PORT: z.coerce.number().int().nonnegative().default(9101),
   WORKER_METRICS_HOST: z.string().default('0.0.0.0'),
 
+  // Phase-2 Power-User Slash Grammar feature flag (FR-CLI-03..06 / #48 — gated behind M5 Privacy ADR)
+  ENABLE_PHASE2_SLASH_COMMANDS: z
+    .preprocess(
+      (val) => (typeof val === 'string' ? val.toLowerCase() === 'true' : val),
+      z.boolean()
+    )
+    .default(false),
+
+  // Phase-2 Wall-Clock Recurrence feature flag (FR-REC-01..04 / #4 — gated behind ADR-003)
+  ENABLE_PHASE2_RECURRENCE: z
+    .preprocess(
+      (val) => (typeof val === 'string' ? val.toLowerCase() === 'true' : val),
+      z.boolean()
+    )
+    .default(false),
+
+  // Phase-2 Web Control Plane JWT & Stripe Billing Secrets (M7 / EPIC-11)
+  PHASE2_JWT_SECRET: z.string().min(16).default('chronosend-dev-jwt-secret-key-2026'),
+  STRIPE_WEBHOOK_SECRET: z.string().min(1).default('whsec_chronosend_dev_secret'),
+
   // Local / CI MockAPI_Server override (M0-T3)
   MOCK_API_BASE_URL: z.string().url().optional()
 });
