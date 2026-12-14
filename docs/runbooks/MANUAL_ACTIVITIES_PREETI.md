@@ -1,8 +1,8 @@
 # Manual Activities Playbook — Preeti Choraria (`@Preeti123456`)
 
 > **Repository:** `Shivam-Jha96/chronosend` (Chronosend Model C v4.4 HYBRID)  
-> **Scope:** All remaining manual, external, and operational sign-off actions across **M0, M1, M2, M4, and M5**  
-> **Status:** All M0–M4 code deliverables and `#48` (`[EPIC-03-P2]`) code deliverables are implemented and verified in CI. Only the manual/external items below require human execution.
+> **Scope:** All remaining manual, external, and operational sign-off actions across **M0, M1, M2, M4, and S9/M5–M7 rollout**  
+> **Status:** All M0–M4 code deliverables and M5–M7 Phase-2 code deliverables (PR `#65`, PR `#69`) are implemented and verified in CI (27 suites / 187 tests). Only the manual/external items below require human execution.
 
 ---
 
@@ -10,29 +10,27 @@
 
 | Priority | Track | GitHub Issue(s) | Owner / Co-Owner | Estimated Effort |
 | :---: | :--- | :--- | :--- | :--- |
-| **1** | GitHub Repo Branch Protection, Secret Scanning & Open PR Reviews | `#47`, PR `#63`, PR `#64` | `@Preeti123456` + `@Shivam-Jha96` (repo admin) | 10 min |
+| **1** | GitHub Repo Branch Protection & Secret Scanning | `#47` | `@Preeti123456` + `@Shivam-Jha96` (repo admin) | 10 min |
 | **2** | Meta Business Manager Verification & WABA Display Name | `#34`, `#46` | `@Preeti123456` + `@Shivam-Jha96` | 30 min (+1–3d Meta review) |
 | **3** | Live Staging Infrastructure, PG16 DDL, Cloud KMS & Zero-Port Audit | `#34`, `#47` | `@Preeti123456` | 1–2 hrs |
 | **4** | WABA Credentials, 5 `en_US` `UTILITY` Templates & Live Webhook Binding | `#46` | `@Preeti123456` | 30–45 min |
 | **5** | M4 Live Observability, `k6` SLO Soak & 5% Canary -> GA Rollout | `#5` (post-merge ops) | `@Preeti123456` + `@Shivam-Jha96` | 1–2 hrs |
-| **6** | S9 Hypercare & M5 Privacy ADR Sign-Off (Enable Phase-2 Slash Commands) | `#48` (ops activation) | `@Preeti123456` + `@Shivam-Jha96` | Post-M4 GA (14d soak) |
+| **6** | S9 Hypercare & Phase-2 Feature Flag Activation (ADR-003 ratified) | `#48`, `#4` (ops activation) | `@Preeti123456` + `@Shivam-Jha96` | Post-M4 GA (14d soak) |
 
 ---
 
-## 1. GitHub Repository Security & Open PR Reviews (`#47` + PR `#63`/`#64`)
+## 1. GitHub Repository Security & Branch Protection (`#47`)
 
-1. **Review & Merge Open PRs:**
-   - Review PR **#64** (`docs: sync repository documentation suite to M4 repo state`) and PR **#63** (`dependabot: bump actions/setup-node 7.1.0 -> 7.2.0`).
-2. **Enable `master` Branch Protection / Ruleset** *(coordinate with `@Shivam-Jha96` — requires GitHub repo Admin)*:
+1. **Verify `master` Branch Protection / Ruleset** *(coordinate with `@Shivam-Jha96` — requires GitHub repo Admin)*:
    - Go to **Settings -> Rules -> Rulesets** (or **Branches**) on `Shivam-Jha96/chronosend` -> target `master`:
      - Require a pull request before merging (**>= 1 approving review** + **Require review from Code Owners** via `.github/CODEOWNERS`).
      - Require all 4 CI status checks to pass:
        - `Build, Typecheck, Guardrails & Unit Tests`
        - `PostgreSQL 16 + pg_cron DDL, EXPLAIN ANALYZE & B-Tree Benchmark`
-       - `Observability Config, Alert Rules & Live Grafana Smoke Test`
+       - `M4 Option A Observability (promtool, amtool, Compose & Grafana Provisioning)`
        - `Analyze (javascript-typescript)` / `CodeQL`
      - Require conversation resolution before merging; disable force pushes and branch deletion.
-3. **Enable GitHub Code Security Features** *(Settings -> Code security)*:
+2. **Enable GitHub Code Security Features** *(Settings -> Code security)*:
    - Turn on **Secret Scanning** + **Push Protection**.
    - Confirm **Dependabot alerts** and **Dependabot security updates** are active.
    - Review repository visibility (**Public vs Private**) before storing staging/prod domains or secrets.
@@ -55,13 +53,14 @@
 ## 3. Provision Live Staging Infrastructure, KMS & Zero-Port Audit (`#47`)
 
 1. **Provision Staging Compute & PostgreSQL 16 (`pg_cron >= 1.5`):**
-   - **Lean VPS profile:** Run scripts under `infra/vps/` (`cloudflared` outbound QUIC tunnel, UFW default-deny, Tailscale FIDO2 ACLs, PG16 + `pg_cron >= 1.5` + `pgBackRest`).
-   - **OR Enterprise AWS profile:** Run `terraform plan` / `terraform apply` under `infra/terraform/aws/` (Private VPC, Aurora PG16, Cloud KMS CMK `alias/chronosend-dek`, ECS Fargate, ALB/WAFv2, SSM).
+   - **Lean VPS profile:** Run scripts under `infra/lean-vps/` (`cloudflared` outbound QUIC tunnel, UFW default-deny, Tailscale FIDO2 ACLs, PG16 + `pg_cron >= 1.5` + `pgBackRest`).
+   - **OR Enterprise AWS profile:** Run `terraform plan` / `terraform apply` under `infra/terraform-aws/` (Private VPC, Aurora PG16, Cloud KMS CMK `alias/chronosend-dek`, ECS Fargate, ALB/WAFv2, SSM).
 2. **Apply Database Migrations & Verify 10s Lease Reaper:**
-   - Apply in order against staging PostgreSQL 16:
+   - Apply Phase-1 migrations in order against staging PostgreSQL 16:
      1. `packages/database/migrations/001_v4_4_core_schema.sql`
      2. `packages/database/migrations/002_pg_cron_reaper.sql`
      3. `packages/database/migrations/002b_retention_cron.sql`
+   - *(When enabling Phase-2 M5–M7 features post-S9, also apply `003_m5_wall_clock_recurrence.sql`, `004_m6_platform_sessions.sql`, and `005_m7_saas_billing_and_batches.sql`.)*
    - Verify `pg_cron` 10s ticks:
      ```bash
      psql "$DATABASE_URL" -f infra/verification/test-pg-cron-10s.sql
@@ -126,11 +125,11 @@
 
 ---
 
-## 6. S9 Hypercare & M5 Privacy ADR Sign-Off (Enabling Phase-2 Slash Grammar `#48`)
+## 6. S9 Hypercare & Phase-2 Feature Flag Activation (`#48`, `#4`)
 
-Phase-2 power-user slash commands (`/list`, `/schedule --repeat`, `/edit`, `/cancel`, `/timezone` — implemented in `#48`) are **disabled by default** via `ENABLE_PHASE2_SLASH_COMMANDS=false` so Phase-1 MVP production behavior is strictly isolated.
+Phase-2 power-user slash commands (`/list`, `/schedule --repeat`, `/edit`, `/cancel`, `/timezone` — implemented in `#48`, PR `#65`) and wall-clock recurrence (`#4`, PR `#69`) are **disabled by default** via `ENABLE_PHASE2_SLASH_COMMANDS=false` and `ENABLE_PHASE2_RECURRENCE=false` so Phase-1 MVP production behavior is strictly isolated.
 
 Before enabling in production:
 1. Complete the **14-day S9 Hypercare stability window** after M4 GA.
-2. Co-sign the **M5 Recurrence Retention & Meta Privacy ADR** with `@Shivam-Jha96` (confirming how recurring payloads align with the 24h crypto-shredding policy).
-3. Flip `ENABLE_PHASE2_SLASH_COMMANDS=true` in staging -> validate `/list`, `/schedule --repeat`, `/edit`, `/cancel`, `/timezone` end-to-end -> enable in production.
+2. Confirm operational readiness against the ratified **M5 Recurrence Retention & Meta Privacy ADR** (`docs/adr/003-m5-recurrence-retention-privacy.md`) and apply migrations `003`–`005`.
+3. Flip `ENABLE_PHASE2_SLASH_COMMANDS=true` and `ENABLE_PHASE2_RECURRENCE=true` in staging -> validate `/list`, `/schedule --repeat`, `/edit`, `/cancel`, `/timezone`, recurring advance, and omnichannel portal flows end-to-end -> enable in production.
