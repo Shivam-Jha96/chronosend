@@ -1,1 +1,1 @@
-export {};
+export * from './imessage.adapter.js';

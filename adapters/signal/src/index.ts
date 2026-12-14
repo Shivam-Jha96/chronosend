@@ -1,1 +1,1 @@
-export {};
+export * from './signal.adapter.js';
