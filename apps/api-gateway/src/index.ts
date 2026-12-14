@@ -99,6 +99,7 @@ export async function startGateway() {
         nluEndpointUrl: config.NLU_ENDPOINT_URL,
         wabaPhoneE164: config.WABA_PHONE_E164,
         blindIndexPepper: config.PHONE_PEPPER,
+        enablePhase2SlashCommands: config.ENABLE_PHASE2_SLASH_COMMANDS,
       },
     },
   });

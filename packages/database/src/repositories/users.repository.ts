@@ -117,6 +117,22 @@ export async function updateUserDisplayName(
   return result.rows[0] ?? null;
 }
 
+export async function updateUserTimezone(
+  pool: Queryable,
+  senderPhoneHash: string,
+  timezone: string
+): Promise<UserRow | null> {
+  const result = await pool.query<UserRow>(
+    `UPDATE users
+     SET timezone = $2,
+         updated_at = NOW()
+     WHERE sender_phone_hash = $1
+     RETURNING *`,
+    [senderPhoneHash, timezone]
+  );
+  return result.rows[0] ?? null;
+}
+
 export async function setGlobalCircuitBreaker(
   pool: Queryable,
   active: boolean
