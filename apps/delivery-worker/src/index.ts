@@ -16,6 +16,12 @@ import {
   LEASE_REAPER_ADVISORY_LOCK_KEY,
 } from '@chronosend/database';
 import { WhatsAppCloudApiAdapter } from '@chronosend/adapter-whatsapp-cloud-api';
+import { ViberAdapter } from '@chronosend/adapter-viber';
+import { DiscordAdapter } from '@chronosend/adapter-discord';
+import { SignalAdapter } from '@chronosend/adapter-signal';
+import { LineAdapter } from '@chronosend/adapter-line';
+import { IMessageAdapter } from '@chronosend/adapter-imessage';
+import { adapterRegistry } from '@chronosend/adapter-registry';
 import { Logger } from '@chronosend/logger';
 import { initializeAdapters } from './registry.js';
 import { HybridLifecycleEngine } from './hybrid-lifecycle.engine.js';
@@ -73,6 +79,18 @@ export async function startWorker(): Promise<StartedWorker> {
   const config = loadConfig();
   logger.info('Initializing Model C v4.4 HYBRID transport adapters...');
   initializeAdapters();
+  const omnichannelAdapters = [
+    new ViberAdapter(),
+    new DiscordAdapter(),
+    new SignalAdapter(),
+    new LineAdapter(),
+    new IMessageAdapter(),
+  ];
+  for (const adapter of omnichannelAdapters) {
+    if (!adapterRegistry.has(adapter.channelId)) {
+      adapterRegistry.register(adapter);
+    }
+  }
 
   await dbService.connect();
   const pool = dbService.getPool();

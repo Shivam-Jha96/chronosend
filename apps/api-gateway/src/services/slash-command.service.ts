@@ -21,6 +21,7 @@ import {
   formatMaskedPhone,
   type WhatsAppCloudApiAdapter,
 } from '@chronosend/adapter-whatsapp-cloud-api';
+import { extractWallClockAnchor } from '@chronosend/temporal';
 import {
   checkSenderQuotasAndSpam,
   validatePlainTextAndMedia,
@@ -41,6 +42,7 @@ export interface SlashCommandDeps {
   blindIndexPepper?: string;
   fetchImpl?: FetchLike;
   onScheduleCreated?: (mode: string) => void;
+  enablePhase2Recurrence?: boolean;
 }
 
 export type ParsedSlashCommand =
@@ -615,16 +617,22 @@ export async function handlePhase2SlashCommand(
         return;
       }
 
+      const anchor = extractWallClockAnchor(nextDate, input.user.timezone);
       const updated = await updateScheduleTimeForUser(
         deps.pool,
         parsed.jobId,
         input.user.id,
         nextDate,
       );
+      const isRecurring = Boolean(updated?.recurrence_rule);
       await deps.adapter.sendText(
         input.senderE164,
         updated
-          ? `Schedule ${parsed.jobId} rescheduled to ${formatForUserTz(nextDate, input.user.timezone)} (${input.user.timezone}).`
+          ? `Schedule ${parsed.jobId} rescheduled to ${formatForUserTz(nextDate, input.user.timezone)} (${input.user.timezone}).${
+              isRecurring
+                ? ` Wall-clock anchor re-anchored to day ${anchor.anchorDayOfMonth}, ${String(anchor.wallClockHour).padStart(2, '0')}:${String(anchor.wallClockMinute).padStart(2, '0')}.`
+                : ''
+            }`
           : `Could not reschedule ${parsed.jobId}. Ensure it belongs to you and is not already dispatching.`,
       );
       return;
@@ -732,6 +740,8 @@ export async function handlePhase2SlashCommand(
     const recipientE164 = canonicalizeE164(
       parsed.target.startsWith('+') ? parsed.target : `+${parsed.target}`,
     );
+    const shouldPersistRepeat =
+      Boolean(parsed.repeatRule) && Boolean(deps.enablePhase2Recurrence);
     const created = await finalizeScheduleCreation(deps, {
       sender: input.user,
       senderE164: input.senderE164,
@@ -739,13 +749,21 @@ export async function handlePhase2SlashCommand(
       recipientName: formatMaskedPhone(recipientE164),
       scheduledAt,
       messageBody: parsed.message,
+      ...(shouldPersistRepeat ? { repeatRule: parsed.repeatRule } : {}),
     });
 
     if (parsed.repeatRule) {
-      await deps.adapter.sendText(
-        input.senderE164,
-        `Recurrence rule "${parsed.repeatRule}" recorded for schedule ${created.scheduleId} (timezone: ${input.user.timezone}).`,
-      );
+      if (deps.enablePhase2Recurrence) {
+        await deps.adapter.sendText(
+          input.senderE164,
+          `Recurrence rule "${parsed.repeatRule}" recorded for schedule ${created.scheduleId} (timezone: ${input.user.timezone}).`,
+        );
+      } else {
+        await deps.adapter.sendText(
+          input.senderE164,
+          `Recurrence rule "${parsed.repeatRule}" was not saved because recurring schedules are currently disabled pending M5 activation. One-time schedule ${created.scheduleId} created (timezone: ${input.user.timezone}).`,
+        );
+      }
     }
   }
 }

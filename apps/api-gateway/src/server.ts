@@ -4,6 +4,9 @@ import { Registry } from 'prom-client';
 import { loadConfig } from '@chronosend/config';
 import { Logger } from '@chronosend/logger';
 import { adapterRegistry } from '@chronosend/adapter-registry';
+import type { AppDekKeyRing, KmsEnvelopeService } from '@chronosend/crypto';
+import { tryRecordInboundWebhookEvent } from '@chronosend/database';
+import crypto from 'node:crypto';
 import {
   createGatewayMetrics,
   qualityRatingToNumeric,
@@ -13,8 +16,15 @@ import {
   registerWhatsAppWebhookRoutes,
   type WhatsAppRoutesConfig,
 } from './webhooks/whatsapp.routes.js';
+import { registerStripeWebhookRoutes } from './webhooks/stripe.routes.js';
+import { registerPortalRoutes, type PortalDbPool } from './portal/portal.routes.js';
+import {
+  portalEventBus as defaultPortalEventBus,
+  type PortalEventBus,
+} from './portal/portal-event-bus.js';
 
 export { createGatewayMetrics, qualityRatingToNumeric, type GatewayMetrics };
+export { PortalEventBus, portalEventBus } from './portal/portal-event-bus.js';
 
 const logger = new Logger('APIGateway');
 
@@ -22,6 +32,14 @@ export interface CreateServerDeps {
   whatsapp?: Omit<WhatsAppRoutesConfig, 'onAsyncError'>;
   metricsRegistry?: Registry;
   metrics?: GatewayMetrics;
+  pool?: PortalDbPool;
+  appDek?: AppDekKeyRing;
+  kmsEnvelope?: KmsEnvelopeService;
+  blindIndexPepper?: string;
+  jwtSecret?: string;
+  stripeWebhookSecret?: string;
+  allowedOrigins?: string[];
+  eventBus?: PortalEventBus;
 }
 
 export async function createServer(deps?: CreateServerDeps) {
@@ -110,33 +128,111 @@ export async function createServer(deps?: CreateServerDeps) {
     registerWhatsAppWebhookRoutes(fastify, waConfig);
   }
 
-  // Dynamic Inbound Webhook Router for any channel
-  fastify.post('/api/webhooks/:channelId', async (request, reply) => {
-    const { channelId } = request.params as { channelId: string };
-    logger.info(`Received inbound webhook for channel: ${channelId}`);
+  const eventBus = deps?.eventBus ?? defaultPortalEventBus;
+  const resolvedPool = (deps?.pool ?? deps?.whatsapp?.pool) as PortalDbPool | undefined;
 
-    if (!adapterRegistry.has(channelId)) {
-      reply.status(404);
-      return { error: `Channel adapter not registered: ${channelId}` };
-    }
+  // Dynamic Inbound Webhook Router for any channel (with rawBody HMAC/Ed25519 support)
+  fastify.post(
+    '/api/webhooks/:channelId',
+    { config: { rawBody: true } },
+    async (request, reply) => {
+      const { channelId } = request.params as { channelId: string };
+      logger.info(`Received inbound webhook for channel: ${channelId}`);
 
-    const adapter = adapterRegistry.get(channelId);
-    if (!adapter.handleWebhook) {
-      return {
-        status: 'acknowledged',
-        message: 'Adapter has no custom webhook handler',
-      };
-    }
+      if (!adapterRegistry.has(channelId)) {
+        reply.status(404);
+        return { error: `Channel adapter not registered: ${channelId}` };
+      }
 
-    const headers = Object.fromEntries(
-      Object.entries(request.headers).map(([k, v]) => [
-        k,
-        Array.isArray(v) ? v.join(',') : v || '',
-      ]),
-    );
+      const adapter = adapterRegistry.get(channelId);
+      if (!adapter.handleWebhook) {
+        return {
+          status: 'acknowledged',
+          message: 'Adapter has no custom webhook handler',
+        };
+      }
 
-    const result = await adapter.handleWebhook(request.body, headers);
-    return { status: 'success', result };
+      const headers = Object.fromEntries(
+        Object.entries(request.headers).map(([k, v]) => [
+          k,
+          Array.isArray(v) ? v.join(',') : v || '',
+        ]),
+      );
+
+      const rawBody = (request as unknown as { rawBody?: Buffer | string }).rawBody;
+
+      let result;
+      try {
+        result = await adapter.handleWebhook(request.body, headers, rawBody);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (/signature|unauthorized|hmac|ed25519/i.test(message)) {
+          return reply.status(401).send({
+            error: 'INVALID_SIGNATURE',
+            message,
+          });
+        }
+        throw err;
+      }
+
+      if (result && result.actionTaken === 'INVALID_SIGNATURE') {
+        return reply.status(401).send({
+          error: 'INVALID_SIGNATURE',
+          result,
+        });
+      }
+
+      if (resolvedPool && result) {
+        const eventIdHeader =
+          headers['x-webhook-event-id'] ||
+          headers['x-line-request-id'] ||
+          headers['x-viber-content-signature'] ||
+          '';
+        const rawText =
+          rawBody !== undefined
+            ? Buffer.isBuffer(rawBody)
+              ? rawBody.toString('utf8')
+              : rawBody
+            : typeof request.body === 'string'
+              ? request.body
+              : JSON.stringify(request.body ?? {});
+        const payloadSha256 = crypto.createHash('sha256').update(rawText).digest('hex');
+        const webhookEventId = eventIdHeader || `${channelId}:${payloadSha256.slice(0, 32)}`;
+        try {
+          await tryRecordInboundWebhookEvent(resolvedPool, {
+            webhookEventId,
+            source: channelId.toUpperCase(),
+            eventType: result.actionTaken ?? 'WEBHOOK',
+            payloadSha256,
+          });
+        } catch (err) {
+          logger.warn(`Failed to record inbound_webhook_events row for ${channelId}: ${String(err)}`);
+        }
+      }
+
+      return { status: 'success', result };
+    },
+  );
+
+  // Stripe billing webhook (rawBody HMAC-SHA256 + 300s replay window + idempotent dedupe)
+  if (resolvedPool) {
+    registerStripeWebhookRoutes(fastify, {
+      pool: resolvedPool,
+      webhookSecret: deps?.stripeWebhookSecret ?? config.STRIPE_WEBHOOK_SECRET,
+      eventBus,
+    });
+  }
+
+  // M7 Portal Control-Plane API routes
+  registerPortalRoutes(fastify, {
+    pool: resolvedPool,
+    appDek: deps?.appDek ?? deps?.whatsapp?.routerDeps.appDek,
+    kmsEnvelope: deps?.kmsEnvelope ?? deps?.whatsapp?.routerDeps.kmsEnvelope,
+    blindIndexPepper:
+      deps?.blindIndexPepper ?? deps?.whatsapp?.routerDeps.blindIndexPepper ?? config.PHONE_PEPPER,
+    jwtSecret: deps?.jwtSecret ?? config.PHASE2_JWT_SECRET,
+    allowedOrigins: deps?.allowedOrigins,
+    eventBus,
   });
 
   // Phase 1 Model C v4.4 HYBRID ingests schedules exclusively via verified Meta WhatsApp webhooks
