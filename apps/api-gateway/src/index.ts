@@ -10,6 +10,11 @@ import {
 } from '@chronosend/crypto';
 import { dbService } from '@chronosend/database';
 import { WhatsAppCloudApiAdapter } from '@chronosend/adapter-whatsapp-cloud-api';
+import { ViberAdapter } from '@chronosend/adapter-viber';
+import { DiscordAdapter } from '@chronosend/adapter-discord';
+import { SignalAdapter } from '@chronosend/adapter-signal';
+import { LineAdapter } from '@chronosend/adapter-line';
+import { IMessageAdapter } from '@chronosend/adapter-imessage';
 import { adapterRegistry } from '@chronosend/adapter-registry';
 import { Logger } from '@chronosend/logger';
 import { createGatewayMetrics } from './metrics.js';
@@ -69,6 +74,18 @@ export async function startGateway() {
   if (!adapterRegistry.has(waAdapter.channelId)) {
     adapterRegistry.register(waAdapter);
   }
+  const omnichannelAdapters = [
+    new ViberAdapter(),
+    new DiscordAdapter(),
+    new SignalAdapter(),
+    new LineAdapter(),
+    new IMessageAdapter(),
+  ];
+  for (const adapter of omnichannelAdapters) {
+    if (!adapterRegistry.has(adapter.channelId)) {
+      adapterRegistry.register(adapter);
+    }
+  }
 
   const qualityMonitor = new WabaQualityMonitorService(
     pool,
@@ -86,6 +103,12 @@ export async function startGateway() {
 
   const { fastify } = await createServer({
     metrics,
+    pool,
+    appDek,
+    kmsEnvelope,
+    blindIndexPepper: config.PHONE_PEPPER,
+    jwtSecret: config.PHASE2_JWT_SECRET,
+    stripeWebhookSecret: config.STRIPE_WEBHOOK_SECRET,
     whatsapp: {
       appSecret: config.META_APP_SECRET,
       verifyToken: config.META_VERIFY_TOKEN,
@@ -100,6 +123,7 @@ export async function startGateway() {
         wabaPhoneE164: config.WABA_PHONE_E164,
         blindIndexPepper: config.PHONE_PEPPER,
         enablePhase2SlashCommands: config.ENABLE_PHASE2_SLASH_COMMANDS,
+        enablePhase2Recurrence: config.ENABLE_PHASE2_RECURRENCE,
       },
     },
   });

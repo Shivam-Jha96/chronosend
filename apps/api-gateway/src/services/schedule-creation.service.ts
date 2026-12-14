@@ -17,6 +17,10 @@ import {
   type WhatsAppCloudApiAdapter,
 } from '@chronosend/adapter-whatsapp-cloud-api';
 import {
+  extractWallClockAnchor,
+  parseRecurrenceRule,
+} from '@chronosend/temporal';
+import {
   checkSenderQuotasAndSpam,
   validatePlainTextAndMedia,
 } from './anti-abuse.service.js';
@@ -37,6 +41,7 @@ export interface ScheduleCreationDeps {
   blindIndexPepper?: string;
   fetchImpl?: FetchLike;
   onScheduleCreated?: (mode: string) => void;
+  enablePhase2Recurrence?: boolean;
 }
 
 export async function createScheduleFromInboundText(
@@ -125,6 +130,9 @@ export async function finalizeScheduleCreation(
     recipientName: string;
     scheduledAt: Date;
     messageBody: string;
+    repeatRule?: string;
+    channelId?: string;
+    platformSessionId?: string | null;
   },
 ): Promise<{ status: 'CREATED'; scheduleId: string }> {
   const pepper = deps.blindIndexPepper ?? 'default-dev-pepper-at-least-32-bytes!!';
@@ -134,6 +142,29 @@ export async function finalizeScheduleCreation(
     input.sender.sender_phone_hash,
     recipientBlindIdx,
   );
+
+  const senderTimezone = input.sender.timezone || 'UTC';
+  let recurrenceParams: {
+    recurrenceRule?: string;
+    anchorDayOfMonth?: number;
+    wallClockHour?: number;
+    wallClockMinute?: number;
+    maxOccurrences?: number;
+    recurrenceUntilAt?: Date;
+  } = {};
+
+  if (input.repeatRule) {
+    const parsedRule = parseRecurrenceRule(input.repeatRule);
+    const anchor = extractWallClockAnchor(input.scheduledAt, senderTimezone);
+    recurrenceParams = {
+      recurrenceRule: parsedRule.canonical,
+      anchorDayOfMonth: parsedRule.byMonthDay ?? anchor.anchorDayOfMonth,
+      wallClockHour: anchor.wallClockHour,
+      wallClockMinute: anchor.wallClockMinute,
+      ...(parsedRule.count !== undefined ? { maxOccurrences: parsedRule.count } : {}),
+      ...(parsedRule.until !== undefined ? { recurrenceUntilAt: parsedRule.until } : {}),
+    };
+  }
 
   const autoFallback = consentStatus === 'OPTED_IN';
   const envelope = await deps.kmsEnvelope.encryptMessage(input.messageBody);
@@ -151,11 +182,16 @@ export async function finalizeScheduleCreation(
     kmsKeyId: envelope.kmsKeyId,
     contentSha256: computeContentSha256(input.messageBody),
     scheduledAt: input.scheduledAt,
-    senderTimezone: input.sender.timezone || 'UTC',
+    senderTimezone,
     autoFallback,
     consentStatus,
     waMeLink,
     idempotencyKey: `sched-${input.sender.id}-${Date.now()}`,
+    ...recurrenceParams,
+    ...(input.channelId ? { channelId: input.channelId } : {}),
+    ...(input.platformSessionId !== undefined
+      ? { platformSessionId: input.platformSessionId }
+      : {}),
   });
 
   deps.onScheduleCreated?.(created.dispatch_mode ?? 'HYBRID');
