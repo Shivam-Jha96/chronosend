@@ -1,5 +1,13 @@
 import { IChannelAdapter, ScheduledMessageJob } from '@chronosend/adapter-sdk';
 
+export interface AdapterWebhookSample {
+  payload: unknown;
+  headers: Record<string, string | string[] | undefined>;
+  rawBody?: Buffer | string;
+  invalidHeaders?: Record<string, string | string[] | undefined>;
+  expectHandled?: boolean;
+}
+
 export interface AdapterTestOptions {
   mockRecipient: string;
   mockAccountConfig: {
@@ -9,6 +17,8 @@ export interface AdapterTestOptions {
     accountIdentifier: string;
     credentials: Record<string, unknown>;
   };
+  webhookSample?: AdapterWebhookSample;
+  skipShutdown?: boolean;
 }
 
 export async function runAdapterContractSuite(adapter: IChannelAdapter, options: AdapterTestOptions): Promise<void> {
@@ -59,6 +69,69 @@ export async function runAdapterContractSuite(adapter: IChannelAdapter, options:
   const receipt = await adapter.sendMessage(mockJob);
   if (!receipt || !receipt.status || receipt.channelId !== adapter.channelId) {
     throw new Error('Contract Failure: sendMessage must return a valid DeliveryReceipt matching the channelId');
+  }
+
+  // 7. Test maxPayloadLength enforcement
+  if (typeof caps.maxPayloadLength === 'number' && Number.isFinite(caps.maxPayloadLength) && caps.maxPayloadLength > 0) {
+    const oversizedJob: ScheduledMessageJob = {
+      ...mockJob,
+      id: 'test-job-oversized',
+      idempotencyKey: 'idemp-test-oversized',
+      payload: {
+        text: 'x'.repeat(caps.maxPayloadLength + 1)
+      }
+    };
+    let rejectedCleanly = false;
+    try {
+      const oversizedReceipt = await adapter.sendMessage(oversizedJob);
+      rejectedCleanly = oversizedReceipt.status === 'FAILED';
+    } catch {
+      rejectedCleanly = true;
+    }
+    if (!rejectedCleanly) {
+      throw new Error(
+        `Contract Failure: sendMessage accepted payload exceeding maxPayloadLength (${caps.maxPayloadLength})`
+      );
+    }
+  }
+
+  // 8. Optional webhook signature / handling check
+  if (options.webhookSample) {
+    if (typeof adapter.handleWebhook !== 'function') {
+      throw new Error('Contract Failure: webhookSample provided but adapter does not implement handleWebhook');
+    }
+    const validRes = await adapter.handleWebhook(
+      options.webhookSample.payload,
+      options.webhookSample.headers,
+      options.webhookSample.rawBody
+    );
+    if (typeof validRes.handled !== 'boolean') {
+      throw new Error('Contract Failure: handleWebhook must return a boolean handled field');
+    }
+    if (options.webhookSample.expectHandled === true && !validRes.handled) {
+      throw new Error('Contract Failure: handleWebhook did not handle valid webhookSample');
+    }
+    if (options.webhookSample.invalidHeaders) {
+      let rejectedInvalid = false;
+      try {
+        const invalidRes = await adapter.handleWebhook(
+          options.webhookSample.payload,
+          options.webhookSample.invalidHeaders,
+          options.webhookSample.rawBody
+        );
+        rejectedInvalid = !invalidRes.handled;
+      } catch {
+        rejectedInvalid = true;
+      }
+      if (!rejectedInvalid) {
+        throw new Error('Contract Failure: handleWebhook must reject invalid webhook signature headers');
+      }
+    }
+  }
+
+  // 9. Test graceful shutdown cleanup
+  if (!options.skipShutdown) {
+    await adapter.shutdown(options.mockAccountConfig.accountId);
   }
 
   console.log(`[ContractSuite] PASSED for ${adapter.displayName}`);

@@ -13,33 +13,43 @@ function getArg(flag, defaultValue) {
 
 const name = getArg('--name');
 const display = getArg('--display', name ? name.toUpperCase() : 'Custom Channel');
+const targetDirArg = getArg('--target-dir');
 
 if (!name) {
   console.error('Error: --name argument is required.');
-  console.log('Usage: node tools/create-adapter/index.js --name <channel-slug> [--display "Display Name"]');
+  console.log('Usage: node tools/create-adapter/index.js --name <channel-slug> [--display "Display Name"] [--target-dir <dir>]');
   process.exit(1);
 }
 
-const targetDir = path.resolve(__dirname, '../../adapters', name);
+if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) {
+  console.error(`Error: Invalid adapter slug "${name}". Use lowercase alphanumeric characters and hyphens.`);
+  process.exit(1);
+}
+
+const targetDir = targetDirArg
+  ? path.resolve(targetDirArg, name)
+  : path.resolve(__dirname, '../../adapters', name);
 if (fs.existsSync(targetDir)) {
   console.error(`Error: Adapter "${name}" already exists at ${targetDir}`);
   process.exit(1);
 }
 
 fs.mkdirSync(path.join(targetDir, 'src'), { recursive: true });
-fs.mkdirSync(path.join(targetDir, 'test'), { recursive: true });
+fs.mkdirSync(path.join(targetDir, 'tests'), { recursive: true });
 
 // 1. package.json
 const pkgJson = {
   name: `@chronosend/adapter-${name}`,
   version: '1.0.0',
+  private: true,
+  license: 'MIT',
   description: `${display} adapter for Chronosend Omnichannel Platform`,
   main: './dist/index.js',
   types: './dist/index.d.ts',
   scripts: {
     build: 'tsc -b',
     typecheck: 'tsc --noEmit',
-    test: 'vitest run --passWithNoTests',
+    test: 'vitest run',
     clean: 'node -e "for(const p of [\'dist\',\'tsconfig.tsbuildinfo\'])require(\'fs\').rmSync(p,{recursive:true,force:true})"'
   },
   dependencies: {
@@ -47,8 +57,9 @@ const pkgJson = {
     '@chronosend/types': '*'
   },
   devDependencies: {
+    '@chronosend/adapter-test-kit': '*',
     '@chronosend/typescript-config': '*',
-    typescript: '^5.7.3'
+    typescript: '^7.0.2'
   }
 };
 fs.writeFileSync(path.join(targetDir, 'package.json'), JSON.stringify(pkgJson, null, 2));
@@ -123,6 +134,16 @@ export class ${pascalName}Adapter implements IChannelAdapter {
   }
 
   async sendMessage(job: ScheduledMessageJob): Promise<DeliveryReceipt> {
+    if (job.payload.text.length > this.capabilities.maxPayloadLength) {
+      return {
+        messageId: job.id,
+        channelId: this.channelId,
+        recipientId: job.recipientId,
+        status: 'FAILED',
+        deliveredAt: new Date(),
+        error: \`Payload exceeds maxPayloadLength (\${this.capabilities.maxPayloadLength})\`
+      };
+    }
     // TODO: Dispatch plain-text message via official ${display} API
     return {
       messageId: job.id,
@@ -141,4 +162,4 @@ fs.writeFileSync(path.join(targetDir, 'src', `${name}.adapter.ts`), adapterCode)
 const indexCode = `export * from './${name}.adapter.js';\n`;
 fs.writeFileSync(path.join(targetDir, 'src', 'index.ts'), indexCode);
 
-console.log(`Successfully scaffolded new adapter "@chronosend/adapter-${name}" at adapters/${name}`);
+console.log(`Successfully scaffolded new adapter "@chronosend/adapter-${name}" at ${targetDir}`);
