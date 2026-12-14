@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **Authoritative Execution Baseline:** **Model C v4.4 HYBRID** (`Chronosend Implementation Plan & Milestones v2.0`, `BRD-FRD-WAPP-SCHED-V2.0`, [docs/contracts/mock_reconciliation_v4_4.md](./contracts/mock_reconciliation_v4_4.md), and [infra/README.md](../infra/README.md)). Phase 1 runs purely on **PostgreSQL 16+ (`pg` + `pg_cron >= 1.5`)** and **Meta WhatsApp Business Cloud API `v22.0`** with **zero** Redis, BullMQ, `pg-boss`, Prisma, Baileys, or object storage (S3/R2).
 
-Welcome to the **Chronosend Documentation Portal** — the authoritative navigational index for the **Model C v4.4 HYBRID** architecture, frozen M0–M4 contracts, operational/FinOps runbooks, dual-profile Zero-Trust infrastructure, and verification suites.
+Welcome to the **Chronosend Documentation Portal** — the authoritative navigational index for the **Model C v4.4 HYBRID** architecture, frozen M0–M4 contracts, ratified ADRs (`ADR-002`, `ADR-003`), Phase-2 M5–M7 omnichannel/recurrence/control-plane capabilities, operational/FinOps runbooks, dual-profile Zero-Trust infrastructure, and verification suites.
 
 ---
 
@@ -30,9 +30,10 @@ Welcome to the **Chronosend Documentation Portal** — the authoritative navigat
 5. **Dual Zero-Trust Hosting Profiles ([ADR-002](./adr/002-dual-profile-hosting.md))**:
    - **Lean VPS Profile (`$11.95–$27.80/mo`)**: Single-node Docker Compose with outbound Cloudflare QUIC Tunnel (`0` open public WAN ports) and Tailscale WireGuard Mesh VPN (`100.x.y.z` + FIDO2 MFA).
    - **Enterprise AWS Profile (`$180.00/mo` base)**: Multi-AZ VPC, ECS Fargate private tasks, Aurora PostgreSQL 16, TLS 1.3 ALB + WAFv2, KMS CMK, and AWS Budgets.
-6. **M4 Option A Self-Hosted Observability (`EPIC-06`)**:
+6. **M4 Option A Self-Hosted Observability (`EPIC-06`) & M5–M7 Phase-2 Capabilities**:
    - Self-hosted **Prometheus**, **Alertmanager**, **Loki + Promtail** (PII-scrubbed 30-day logs), and **Grafana OSS** (2 provisioned dashboards: Production SLOs & FinOps 80/20 Unit Economics).
-   - **13 canonical `scheduler_*` metrics** exposed on `api-gateway` (`/metrics`) and `delivery-worker` (`/metrics`), guarded by **4 SLO/safety alert rules**, **1 FinOps drift rule**, and **6 operational/FinOps runbooks**.
+   - **13 canonical M4 `scheduler_*` metrics** (+ `scheduler_recurrence_misfired_total` from M5) exposed on `api-gateway` (`/metrics`) and `delivery-worker` (`/metrics`), guarded by **4 SLO/safety alert rules**, **1 FinOps drift rule**, and **6 operational/FinOps runbooks** (+ `MANUAL_ACTIVITIES_PREETI.md`).
+   - **Phase 2 (`M5`–`M7`, PR `#65`, `#69`)**: Feature-gated wall-clock recurrence & power-user slash grammar (`ENABLE_PHASE2_RECURRENCE=false`, `ENABLE_PHASE2_SLASH_COMMANDS=false`), hexagonal `IMessagingTransportAdapter` SDK, Tier-1 (`viber`, `discord`) and Tier-2 (`signal`, `line`, `imessage`) adapters, Universal Web Control Plane (`apps/web-dashboard`), Portal JWT/Bulk CSV/SSE API, and Stripe SaaS billing.
 
 ---
 
@@ -50,9 +51,10 @@ Welcome to the **Chronosend Documentation Portal** — the authoritative navigat
 | Document | Status | Scope |
 | :--- | :--- | :--- |
 | [adr/002-dual-profile-hosting.md](./adr/002-dual-profile-hosting.md) | **Ratified (`M0-T6`)** | Dual-Profile Zero-Trust Ingress hosting architecture (Lean VPS + Cloudflare QUIC Tunnel vs. AWS ECS Fargate + Aurora PG 16). |
+| [adr/003-m5-recurrence-retention-privacy.md](./adr/003-m5-recurrence-retention-privacy.md) | **Ratified (`M5` / PR `#69`)** | Single-row wall-clock recurrence retention, Tier-1 crypto-shredding reconciliation, per-occurrence consent re-verification, `idempotency_key` rotation & 90-day sliding `expires_at`. |
 | [contracts/mock_reconciliation_v4_4.md](./contracts/mock_reconciliation_v4_4.md) | **Frozen (`M0-T3`)** | Resolution of all 7 Appendix A.2 errata, 8 `MockAPI_Server` / Meta `v22.0` contract deltas (`6.1`–`6.8`), and bounded 10s `pg_cron` Lease Reaper SQL. |
 
-### 2.3 Operational & FinOps Runbooks (`M4` / `EPIC-06`)
+### 2.3 Operational, FinOps & Manual Ops Runbooks (`M4` / `EPIC-06`)
 | Runbook | Alert Trigger / SLO | Severity | Remediation Scope |
 | :--- | :--- | :--- | :--- |
 | [SOP-01.md](./runbooks/SOP-01.md) | `WABAQualityDegradingTrend` (`>20%` 15m growth in `131051`/`131056` errors or opt-outs while `GREEN` for `45m`) & `WABACircuitBreakerTripped` (`scheduler_waba_quality_state >= 1` YELLOW/RED or `is_circuit_breaker_active = TRUE`) | **P2** / **P1** | Confirm Bot Relay (`scheduled_relay_v1`) is halted while `$0.00` Personal P2P `wa.me` remains active; triage Meta errors, opt-out spikes, and `anti-abuse.service.ts` gates; reset circuit breaker only after Meta restores `GREEN`. |
@@ -61,6 +63,7 @@ Welcome to the **Chronosend Documentation Portal** — the authoritative navigat
 | [SOP-04.md](./runbooks/SOP-04.md) | **SLO-1** (`T0 <= 1,000ms p95`), **SLO-5** (Webhook Fast-ACK `<= 50ms p99`), **SLO-4** (`>= 99.99%` availability), Meta `429` / `130429` (`> 80 mps`) | **SLO / P1–P2** | Inspect `pg_stat_activity` lock waits and `T0` queue depth; confirm non-blocking `Retry-After` lease release in `recordBotRelayFailure`; tune `WORKER_POLL_INTERVAL_MS`/`batchSize`; verify ingress via `infra/verification/probe-latency.sh`. |
 | [SOP-05.md](./runbooks/SOP-05.md) | **SLO-6** (Tier-1 Crypto-Shredding `<= 24h` post-terminal) & KMS / `App_DEK` decryption errors | **Security / P1** | Audit unshredded terminal rows (`E'\\x00'::bytea` + `wa_me_link = ''`), stale `inbound_webhook_events` (`> 24h`), and expired `conversation_states`; verify Promtail PII scrubbing and dual-version `APP_DEK_MAP` rotation safety. |
 | [FINOPS-01.md](./runbooks/FINOPS-01.md) | `ChronosendFallbackRateDriftHigh` (`scheduler:bot_fallback_ratio_24h > 0.25` for `15m` vs. `0.20` baseline) | **Warning** | Investigate `T0` UX/latency regressions (`hybrid_dispatch_card_v1` / `hybrid_escalation_v1`), `$0.015/msg` Meta Utility spend drift against `$481.20/mo` 100k AWS budget, KMS call multiplier (`~4.5x`), and zero S3/R2 compliance. |
+| [MANUAL_ACTIVITIES_PREETI.md](./runbooks/MANUAL_ACTIVITIES_PREETI.md) | External ops & sign-off checklist (`#34`, `#46`, `#47`, `#5`, `#48`) | **Ops Checklist** | Step-by-step manual execution guide for GitHub repo security, Meta BM/WABA verification, 5 template approvals, live staging/KMS provisioning, `k6` Canary -> GA rollout, and post-S9 Phase-2 flag activation. |
 
 ### 2.4 Infrastructure, FinOps, Testing & Channel Adapters
 | Document | Scope |
@@ -71,7 +74,7 @@ Welcome to the **Chronosend Documentation Portal** — the authoritative navigat
 | [tests/docs/TESTING_STRATEGY.md](../tests/docs/TESTING_STRATEGY.md) | Master Testing, QA & Benchmarking Strategy (`Macro-F1 >= 0.92`, `ECE <= 0.05`, SLO targets). |
 | [tests/docs/FINAL_TEST_DESIGN.md](../tests/docs/FINAL_TEST_DESIGN.md) | Complete test case catalog across Phase 1 MVP, Phase 2 Omnichannel, and negative security vectors. |
 | [tests/datasets/README.md](../tests/datasets/README.md) | Deterministic test vectors, 39-case DST dataset, NLU golden dataset, and MockAPI canonical payloads. |
-| [adapters/README.md](../adapters/README.md) | Channel adapter architecture (`whatsapp-cloud-api` active in Phase 1; Phase 2/Backlog adapter quarantine boundaries). |
+| [adapters/README.md](../adapters/README.md) | Phase-1 & Phase-2 channel adapter architecture (`whatsapp-cloud-api`, `viber`, `discord`, `signal`, `line`, `imessage`, starter scaffolds) & `IChannelAdapter` contract. |
 
 ---
 
@@ -142,29 +145,27 @@ chronosend/
 │       └── codeql.yml                           # Static security analysis (CodeQL)
 │
 ├── apps/                                        # Application services
-│   ├── api-gateway/                             # Fastify v5 webhook ingress (/webhooks/whatsapp, HMAC, auth, opt-out, NLU, router, /metrics)
-│   ├── delivery-worker/                         # Pure PG 16 5-stage Hybrid Lifecycle & CAS lease engine + RAM zeroization + /metrics
-│   └── web-dashboard/                           # [Phase 2 / M7 / EPIC-11] Quarantined dashboard shell
+│   ├── api-gateway/                             # Fastify v5 ingress (/webhooks/whatsapp, slash grammar, /api/webhooks/:channelId, M7 Portal API/JWT/CSV/SSE, Stripe, /metrics)
+│   ├── delivery-worker/                         # Pure PG 16 5-stage Hybrid Lifecycle, CAS lease & M5 recurrence advance + RAM zeroization + :9101/metrics
+│   └── web-dashboard/                           # [M7 / EPIC-11] Universal Web Control Plane (calendar, Signal QR, bulk CSV SSE, SaaS billing, strict CSP)
 │
 ├── adapters/                                    # Pluggable channel transport implementations
-│   ├── README.md                                # Adapter architecture & Phase 2 quarantine policy
+│   ├── README.md                                # Adapter architecture & Phase-1/Phase-2 transport catalog
 │   ├── whatsapp-cloud-api/                      # [Phase 1 Active] Official Meta Cloud API v22.0 HTTP adapter + 5 en_US UTILITY templates
-│   ├── discord/                                 # [Phase 2 / M6 / EPIC-09] Quarantined
-│   ├── viber/                                   # [Phase 2 / M6 / EPIC-09] Quarantined
-│   ├── slack/                                   # [Phase 2+ Backlog] Quarantined
-│   ├── telegram/                                # [Phase 2+ Backlog] Quarantined
-│   └── webhook/                                 # [Phase 2+ Backlog] Quarantined
+│   ├── viber/ · discord/                        # [M6 / EPIC-09] Phase-2 Tier-1 adapters (Viber HMAC-SHA256, Discord Ed25519)
+│   ├── signal/ · line/ · imessage/              # [M7 / EPIC-10] Phase-2 Tier-2 bridges (signal-cli JSON-RPC, LINE Flex, BlueBubbles)
+│   └── slack/ · telegram/ · webhook/            # [Phase 2+ Backlog] Starter adapter scaffolds
 │
 ├── packages/                                    # Shared internal libraries
 │   ├── types/                                   # Canonical 10-state FSM & plain-text contracts
-│   ├── adapter-sdk/                             # IChannelAdapter TypeScript interface & port
+│   ├── adapter-sdk/                             # IChannelAdapter / IMessagingTransportAdapter TypeScript interface & port
 │   ├── adapter-registry/                        # Inversion-of-Control adapter manager
 │   ├── adapter-test-kit/                        # Automated contract test suite
-│   ├── database/                                # Pure PG 16+ pg pool, migrations (001/002/002b), LeaseReaper & 6 ACID/CAS repositories
+│   ├── database/                                # Pure PG 16+ pg pool, migrations (001/002/002b/003–005), LeaseReaper, recurrence-advance & 8 ACID/CAS repositories
 │   ├── crypto/                                  # Cloud KMS single-use DEK envelope, AppDekKeyRing, blind indexing & zeroizeBuffer
-│   ├── temporal/                                # Luxon timezone and DST calculation engine
+│   ├── temporal/                                # Luxon timezone, DST & M5 wall-clock recurrence calculation engine
 │   ├── logger/                                  # Pino structured logger & nested wildcard PII redactor
-│   └── config/                                  # Zod-validated v4.4 environment config
+│   └── config/                                  # Zod-validated v4.4 & Phase-2 environment config
 │
 ├── infra/                                       # Milestone M1 & M4 Infrastructure-as-Code (EPIC-14 / EPIC-06)
 │   ├── README.md                                # IaC Architecture & Verification Guide
@@ -191,18 +192,18 @@ chronosend/
 │       ├── probe-latency.sh                     # Anycast (<140ms) & Meta Graph peering (<15ms)
 │       └── test-pg-cron-10s.sql                 # PostgreSQL 16 sub-minute 10s cron & advisory lock fallback
 │
-├── tests/                                       # Complete Testing & QA Suite (17 suites, 114 tests across workspace)
+├── tests/                                       # Complete Testing & QA Suite (27 suites, 187 tests across workspace)
 │   ├── m0-hygiene.test.ts                       # M0 baseline guardrails
-│   ├── suites/                                  # Vitest suites (M1–M4, m2-m3-audit-remediation, m4-observability, FSM, MockAPI, NLU, security, DST)
+│   ├── suites/                                  # Vitest suites (M1–M7, m2-m3-audit-remediation, m4-observability, m5-phase2-slash-grammar, m5-wall-clock-recurrence, m6-hexagonal-sdk-and-adapters, m7-control-plane-billing, m7-web-dashboard, FSM, MockAPI, NLU, security, DST)
 │   ├── datasets/                                # Deterministic test vectors & golden dataset
 │   ├── load-k6/                                 # Grafana k6 webhook & opt-out soak scripts
 │   └── observability/                           # Prometheus alert rules & promtool test fixtures
 │
 ├── docs/                                        # Documentation Portal (this directory)
 │   ├── README.md                                # Authoritative Model C v4.4 HYBRID Documentation Portal
-│   ├── adr/                                     # Ratified ADRs (002-dual-profile-hosting.md)
+│   ├── adr/                                     # Ratified ADRs (002-dual-profile-hosting.md, 003-m5-recurrence-retention-privacy.md)
 │   ├── contracts/                               # Frozen M0-T3 ADRs (mock_reconciliation_v4_4.md)
-│   └── runbooks/                                # M4 Operational & FinOps Runbooks (SOP-01..SOP-05, FINOPS-01)
+│   └── runbooks/                                # M4 Operational, FinOps & Manual Ops Runbooks (SOP-01..SOP-05, FINOPS-01, MANUAL_ACTIVITIES_PREETI)
 │
 ├── conversations/                               # Archived pre-v4.4 planning drafts (historical context)
 ├── scripts/                                     # Guardrail (`check-v12-guardrails.mjs`), Kanban & document scripts
@@ -219,5 +220,5 @@ chronosend/
 ## 6. Documentation Maintenance Guidelines
 
 - **Portability:** Maintain relative links within `docs/` and across the monorepo. Never commit absolute filesystem paths (`file:///C:/...`).
-- **Frozen & Ratified ADRs:** Do not alter frozen protocol schemas in [docs/contracts/mock_reconciliation_v4_4.md](./contracts/mock_reconciliation_v4_4.md) or ratified decisions in [docs/adr/002-dual-profile-hosting.md](./adr/002-dual-profile-hosting.md) without a superseding ADR.
+- **Frozen & Ratified ADRs:** Do not alter frozen protocol schemas in [docs/contracts/mock_reconciliation_v4_4.md](./contracts/mock_reconciliation_v4_4.md) or ratified decisions in [docs/adr/002-dual-profile-hosting.md](./adr/002-dual-profile-hosting.md) and [docs/adr/003-m5-recurrence-retention-privacy.md](./adr/003-m5-recurrence-retention-privacy.md) without a superseding ADR.
 - **Guardrails & Verification:** After updating documentation or runbooks, verify zero broken relative links and run `node scripts/check-v12-guardrails.mjs`.

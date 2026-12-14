@@ -124,7 +124,7 @@ All observability services bind strictly to `127.0.0.1` and are exposed only ove
 # Start self-hosted Prometheus, Alertmanager, Loki & Grafana OSS
 docker compose -f docker/docker-compose.yml --profile observability up -d
 
-# Run M4 observability & 13-metric Vitest suite (requires npm run build first)
+# Run M4 observability & 13 canonical SLO/FinOps metrics Vitest suite (requires npm run build first; M5 adds scheduler_recurrence_misfired_total)
 npx vitest run tests/suites/m4-observability.spec.ts
 
 # Validate Prometheus config, FinOps/SLO alert rules & Alertmanager routing
