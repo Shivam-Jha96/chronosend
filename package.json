@@ -21,8 +21,8 @@
     "clean": "turbo run clean"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "turbo": "^2.11.13",
+    "@types/node": "^26.6.12",
+    "turbo": "^2.11.14",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },
