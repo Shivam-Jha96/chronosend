@@ -84,6 +84,8 @@ export interface InboundRouterDeps {
   onPersonalSendConfirmed?: () => void;
   /** Feature flag gating Phase-2 slash commands (FR-CLI-03..06 / #48). Defaults to false in Phase 1. */
   enablePhase2SlashCommands?: boolean;
+  /** Feature flag gating Phase-2 wall-clock recurrence (FR-REC-01..04 / #4). Defaults to false. */
+  enablePhase2Recurrence?: boolean;
 }
 
 function extractPhoneFromContactCards(contacts?: InboundContactCard[]): {
@@ -276,6 +278,7 @@ export async function routeInboundWhatsAppMessage(
         recipientName?: string;
         scheduledAtIso?: string;
         messageBody: string;
+        repeatRule?: string;
       };
 
       let candidatePhone: string | undefined;
@@ -307,6 +310,7 @@ export async function routeInboundWhatsAppMessage(
           ? new Date(draft.scheduledAtIso)
           : new Date(Date.now() + 3600_000),
         messageBody: draft.messageBody,
+        repeatRule: deps.enablePhase2Recurrence ? draft.repeatRule : undefined,
       });
       return;
     }

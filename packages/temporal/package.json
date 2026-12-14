@@ -12,6 +12,10 @@
   },
   "devDependencies": {
     "@chronosend/typescript-config": "*",
+    "@types/luxon": "^3.7.6",
     "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "luxon": "^3.7.2"
   }
 }

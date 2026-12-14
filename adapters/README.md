@@ -44,13 +44,16 @@ To add a new messaging service or app integration (e.g., Signal, Viber, Line, We
 
 ---
 
-## 📦 Existing Starter Adapters
+## 📦 Phase-1 & Phase-2 Channel Adapters
 
-| Adapter Directory | Channel ID | Protocol / Transport | Type |
+| Adapter Directory | Channel ID | Protocol / Transport | Phase / Type |
 | :--- | :--- | :--- | :--- |
-| [`whatsapp-baileys`](file:///d:/Dev/repos/chronosend/adapters/whatsapp-baileys) | `whatsapp-baileys` | Noise_XX WebSocket | Personal Companion Device |
-| [`whatsapp-cloud-api`](file:///d:/Dev/repos/chronosend/adapters/whatsapp-cloud-api) | `whatsapp-cloud-api` | Meta Graph REST API | Official Business (WABA) |
-| [`telegram`](file:///d:/Dev/repos/chronosend/adapters/telegram) | `telegram` | Telegram Bot API | Official Bot |
-| [`discord`](file:///d:/Dev/repos/chronosend/adapters/discord) | `discord` | Discord Gateway WebSocket (v10) | Bot Client |
-| [`slack`](file:///d:/Dev/repos/chronosend/adapters/slack) | `slack` | Slack Web API / Events | Workspace App |
-| [`webhook`](file:///d:/Dev/repos/chronosend/adapters/webhook) | `webhook` | HTTP POST JSON | Generic Webhook / Zapier |
+| `whatsapp-cloud-api` | `whatsapp-cloud-api` | Meta Graph REST API v22.0 | Phase-1 Official Business (WABA) |
+| `viber` | `viber` | Viber REST Bot API (`HMAC-SHA256`) | Phase-2 Tier-1 Official Bot |
+| `discord` | `discord` | Discord REST API & Gateway v10 (`Ed25519`) | Phase-2 Tier-1 Bot Client |
+| `signal` | `signal` | `signal-cli` JSON-RPC 2.0 (Linked Device) | Phase-2 Tier-2 Privacy Bridge |
+| `line` | `line` | LINE Messaging API v2 (`HMAC-SHA256`) | Phase-2 Tier-2 Regional Bot |
+| `imessage` | `imessage` | BlueBubbles REST / macOS Bridge | Phase-2 Tier-2 Relay Bridge |
+| `telegram` | `telegram` | Telegram Bot API | Additional Starter Bot |
+| `slack` | `slack` | Slack Web API / Events | Additional Starter App |
+| `webhook` | `webhook` | HTTP POST JSON | Generic Webhook / Zapier |

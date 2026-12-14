@@ -15,6 +15,7 @@ export interface WorkerMetrics {
   t0DispatchLatencyHistogram: Histogram;
   metaApiLatencyHistogram: Histogram<'operation'>;
   metaErrorsCounter: Counter<'code'>;
+  misfiredRecurrencesCounter: Counter;
 }
 
 export function createWorkerMetrics(existingRegistry?: Registry): WorkerMetrics {
@@ -70,6 +71,12 @@ export function createWorkerMetrics(existingRegistry?: Registry): WorkerMetrics 
     registers: [registry],
   });
 
+  const misfiredRecurrencesCounter = new Counter({
+    name: 'scheduler_recurrence_misfired_total',
+    help: 'Total recurring occurrences skipped/fast-forwarded as MISFIRED after outage or expiry',
+    registers: [registry],
+  });
+
   return {
     registry,
     botFallbackDispatchedCounter,
@@ -79,6 +86,7 @@ export function createWorkerMetrics(existingRegistry?: Registry): WorkerMetrics 
     t0DispatchLatencyHistogram,
     metaApiLatencyHistogram,
     metaErrorsCounter,
+    misfiredRecurrencesCounter,
   };
 }
 

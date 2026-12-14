@@ -12,13 +12,19 @@
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true});require('fs').rmSync('tsconfig.tsbuildinfo',{force:true})\""
   },
   "dependencies": {
+    "@chronosend/adapter-discord": "*",
+    "@chronosend/adapter-imessage": "*",
+    "@chronosend/adapter-line": "*",
     "@chronosend/adapter-registry": "*",
     "@chronosend/adapter-sdk": "*",
+    "@chronosend/adapter-signal": "*",
+    "@chronosend/adapter-viber": "*",
     "@chronosend/adapter-whatsapp-cloud-api": "*",
     "@chronosend/config": "*",
     "@chronosend/crypto": "*",
     "@chronosend/database": "*",
     "@chronosend/logger": "*",
+    "@chronosend/temporal": "*",
     "@chronosend/types": "*",
     "prom-client": "^15.1.3"
   },

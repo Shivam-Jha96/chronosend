@@ -1,0 +1,24 @@
+{
+  "name": "@chronosend/adapter-line",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Official LINE Messaging API v2 & Flex Message adapter for Chronosend",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true});require('fs').rmSync('tsconfig.tsbuildinfo',{force:true})\""
+  },
+  "dependencies": {
+    "@chronosend/adapter-sdk": "*",
+    "@chronosend/types": "*"
+  },
+  "devDependencies": {
+    "@chronosend/adapter-test-kit": "*",
+    "@chronosend/typescript-config": "*",
+    "typescript": "^7.0.2"
+  }
+}

@@ -8,15 +8,20 @@ import {
   runAdvisoryLockLeaseReaper
 } from '../src/index.js';
 
+const EXPECTED_ORDERED_MIGRATIONS = [
+  '001_v4_4_core_schema.sql',
+  '002_pg_cron_reaper.sql',
+  '002b_retention_cron.sql',
+  '003_m5_wall_clock_recurrence.sql',
+  '004_m6_platform_sessions.sql',
+  '005_m7_saas_billing_and_batches.sql'
+];
+
 describe('@chronosend/database — Migrator & Advisory-Lock Lease Reaper Unit Tests', () => {
-  it('loads ordered SQL migrations (001, 002, 002b) with deterministic SHA-256 checksums', () => {
+  it('loads ordered SQL migrations (001 through 005) with deterministic SHA-256 checksums', () => {
     const migrations = loadMigrationFiles();
     const ids = migrations.map((m) => m.id);
-    expect(ids).toEqual([
-      '001_v4_4_core_schema.sql',
-      '002_pg_cron_reaper.sql',
-      '002b_retention_cron.sql'
-    ]);
+    expect(ids).toEqual(EXPECTED_ORDERED_MIGRATIONS);
     for (const m of migrations) {
       expect(m.checksum).toMatch(/^[0-9a-f]{64}$/);
       expect(m.sql.length).toBeGreaterThan(100);
@@ -47,20 +52,12 @@ describe('@chronosend/database — Migrator & Advisory-Lock Lease Reaper Unit Te
     const migrator = new DatabaseMigrator(mockPool);
 
     const firstRun = await migrator.runMigrations();
-    expect(firstRun.applied).toEqual([
-      '001_v4_4_core_schema.sql',
-      '002_pg_cron_reaper.sql',
-      '002b_retention_cron.sql'
-    ]);
+    expect(firstRun.applied).toEqual(EXPECTED_ORDERED_MIGRATIONS);
     expect(firstRun.skipped).toEqual([]);
 
     const secondRun = await migrator.runMigrations();
     expect(secondRun.applied).toEqual([]);
-    expect(secondRun.skipped).toEqual([
-      '001_v4_4_core_schema.sql',
-      '002_pg_cron_reaper.sql',
-      '002b_retention_cron.sql'
-    ]);
+    expect(secondRun.skipped).toEqual(EXPECTED_ORDERED_MIGRATIONS);
     expect(mockClient.release).toHaveBeenCalledTimes(2);
   });
 
