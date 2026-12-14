@@ -33,6 +33,13 @@ export interface IChannelAdapter {
   /** Core dispatch execution */
   sendMessage(job: ScheduledMessageJob): Promise<DeliveryReceipt>;
 
-  /** Optional: Inbound provider webhook processor */
-  handleWebhook?(payload: unknown, headers: Record<string, string>): Promise<WebhookProcessResult>;
+  /** Optional: Inbound provider webhook processor (rawBody enables HMAC/Ed25519 verification) */
+  handleWebhook?(
+    payload: unknown,
+    headers: Record<string, string | string[] | undefined>,
+    rawBody?: Buffer | string
+  ): Promise<WebhookProcessResult>;
 }
+
+/** BRD/FRD traceability alias for the canonical IChannelAdapter contract. */
+export type IMessagingTransportAdapter = IChannelAdapter;
