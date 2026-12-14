@@ -5,5 +5,8 @@ export * from './repositories/users.repository.js';
 export * from './repositories/webhook-events.repository.js';
 export * from './repositories/conversation-states.repository.js';
 export * from './repositories/consents.repository.js';
+export * from './repositories/recurrence-advance.js';
 export * from './repositories/schedules.repository.js';
 export * from './repositories/hybrid-engine.repository.js';
+export * from './repositories/platform-sessions.repository.js';
+export * from './repositories/subscriptions.repository.js';

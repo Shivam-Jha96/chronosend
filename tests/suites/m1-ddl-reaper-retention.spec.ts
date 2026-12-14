@@ -111,7 +111,8 @@ describe.skipIf(!runLivePg)('Live PostgreSQL 16+ Integration — Migrations, EXP
     await migrator.runMigrations();
     const secondRun = await migrator.runMigrations();
     expect(secondRun.applied).toEqual([]);
-    expect(secondRun.skipped).toHaveLength(3);
+    const sqlFileCount = fs.readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).length;
+    expect(secondRun.skipped).toHaveLength(sqlFileCount);
 
     // Verify advisory-lock fallback reaper executes cleanly
     const reapRes = await runAdvisoryLockLeaseReaper(pool);
