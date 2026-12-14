@@ -17,7 +17,14 @@ const FORBIDDEN_PACKAGES = [
   'redlock',
   '@aws-sdk/client-s3',
   '@prisma/client',
-  'prisma'
+  'prisma',
+  // ADR-004 Zero-AI / Zero-NLU Meta 2026 Compliance Guardrail
+  'openai',
+  '@anthropic-ai/sdk',
+  '@google/generative-ai',
+  '@google/genai',
+  'langchain',
+  '@langchain/core'
 ];
 
 const FORBIDDEN_DIRECTORIES = [
@@ -25,6 +32,10 @@ const FORBIDDEN_DIRECTORIES = [
   'apps/scheduler-feeder',
   'packages/queue',
   'packages/database/prisma'
+];
+
+const FORBIDDEN_FILES = [
+  'apps/api-gateway/src/services/nlu-client.service.ts'
 ];
 
 function walk(dir, filterFn, results = []) {
@@ -43,10 +54,15 @@ function walk(dir, filterFn, results = []) {
   return results;
 }
 
-// 1. Retired directories check
+// 1. Retired directories & forbidden files check
 for (const rel of FORBIDDEN_DIRECTORIES) {
   if (fs.existsSync(path.join(ROOT, rel))) {
     errors.push(`Retired v1.2 directory still exists: ${rel}`);
+  }
+}
+for (const rel of FORBIDDEN_FILES) {
+  if (fs.existsSync(path.join(ROOT, rel))) {
+    errors.push(`Forbidden retired NLU/AI file still exists (ADR-004): ${rel}`);
   }
 }
 
@@ -91,6 +107,13 @@ for (const file of codeFiles) {
   }
   if (rel.endsWith('.sql') && /\b(sender_name_hash|recipient_name_hash|name_hash|name_hmac|name_digest|name_token)\b/i.test(content)) {
     errors.push(`Forbidden low-entropy name hash/token column found in SQL file ${rel}`);
+  }
+  if (
+    content.includes('NLU_ENDPOINT_URL') ||
+    content.includes('parseScheduleInVolatileRam') ||
+    content.includes('/v1/parse-schedule')
+  ) {
+    errors.push(`Forbidden external NLU/AI reference found in production source (ADR-004): ${rel}`);
   }
 }
 

@@ -89,7 +89,6 @@ describe('Milestone M4 — Option A Self-Hosted Observability & 13 Metrics (EPIC
           adapter,
           appDek,
           kmsEnvelope,
-          nluEndpointUrl: 'http://nlu.local/parse',
           wabaPhoneE164: '+14155550000',
         },
       },
@@ -166,21 +165,7 @@ describe('Milestone M4 — Option A Self-Hosted Observability & 13 Metrics (EPIC
       new LocalDevKmsProvider(Buffer.alloc(32, 0x44)),
       'local-dev-key',
     );
-    const fetchMock = vi.fn(async (url: string) => {
-      if (url.includes('/parse-schedule')) {
-        return new Response(
-          JSON.stringify({
-            intent: 'SCHEDULE_RELAY',
-            recipient_name: 'Bob',
-            recipient_e164: '+14155550199',
-            scheduled_at_iso: new Date(Date.now() + 30 * 60_000).toISOString(),
-            message_body: 'Check-in',
-            confidence: 0.96,
-            validation: { is_valid: true, missing_fields: [], errors: [] },
-          }),
-          { status: 200 },
-        );
-      }
+    const fetchMock = vi.fn(async () => {
       return new Response(JSON.stringify({ messages: [{ id: 'wamid.meta.1' }] }), {
         status: 200,
       });
@@ -235,9 +220,7 @@ describe('Milestone M4 — Option A Self-Hosted Observability & 13 Metrics (EPIC
       adapter: waAdapter,
       appDek,
       kmsEnvelope,
-      nluEndpointUrl: 'http://mock.local/parse-schedule',
       wabaPhoneE164: '+14155550000',
-      fetchImpl: fetchMock,
       onOptOutMetric: (tier: 'GLOBAL' | 'PER_SENDER') => srv.optOutCounter.inc({ tier }),
       onCascadeCancelled: (tier: 'GLOBAL' | 'PER_SENDER', count: number) =>
         srv.cascadeCancellationsCounter.inc({ tier }, count),
@@ -252,7 +235,7 @@ describe('Milestone M4 — Option A Self-Hosted Observability & 13 Metrics (EPIC
       from: '14155550100',
       type: 'text',
       timestamp: '1700000000',
-      text: { body: 'Remind Bob tomorrow' },
+      text: { body: 'Remind Bob (+14155550199) tomorrow at 9:00 AM: Check-in' },
     });
     await routeInboundWhatsAppMessage(routerDeps, {
       id: 'm2',

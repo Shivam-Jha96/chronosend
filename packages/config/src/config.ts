@@ -37,21 +37,18 @@ export const envSchema = z.object({
   WABA_PHONE_E164: z.string().min(1).default('+15551234567'),
   META_SYSTEM_USER_TOKEN: z.string().min(1).default('dev-system-user-token'),
 
-  // Volatile-RAM NLU Schedule Parsing Service (EPIC-02)
-  NLU_ENDPOINT_URL: z.string().url().default('http://localhost:8080/v1/parse-schedule'),
-
   // Delivery Worker polling interval & Prometheus metrics server
   WORKER_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(2000),
   WORKER_METRICS_PORT: z.coerce.number().int().nonnegative().default(9101),
   WORKER_METRICS_HOST: z.string().default('0.0.0.0'),
 
-  // Phase-2 Power-User Slash Grammar feature flag (FR-CLI-03..06 / #48 — gated behind M5 Privacy ADR)
+  // Deterministic Slash Grammar (FR-CLI-03..06 / ADR-004 — enabled by default in Phase 1 zero-AI mode)
   ENABLE_PHASE2_SLASH_COMMANDS: z
     .preprocess(
       (val) => (typeof val === 'string' ? val.toLowerCase() === 'true' : val),
       z.boolean()
     )
-    .default(false),
+    .default(true),
 
   // Phase-2 Wall-Clock Recurrence feature flag (FR-REC-01..04 / #4 — gated behind ADR-003)
   ENABLE_PHASE2_RECURRENCE: z

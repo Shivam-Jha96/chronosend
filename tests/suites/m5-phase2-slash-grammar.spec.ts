@@ -109,7 +109,6 @@ describe('Milestone M5 (#48 EPIC-03-P2) — Phase-2 Power-User Slash Grammar (FR
       adapter,
       appDek,
       kmsEnvelope,
-      nluEndpointUrl: 'http://nlu.local/parse',
       wabaPhoneE164: '+14155550000',
       blindIndexPepper: PEPPER,
       enablePhase2SlashCommands,

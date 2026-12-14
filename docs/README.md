@@ -52,7 +52,8 @@ Welcome to the **Chronosend Documentation Portal** — the authoritative navigat
 | :--- | :--- | :--- |
 | [adr/002-dual-profile-hosting.md](./adr/002-dual-profile-hosting.md) | **Ratified (`M0-T6`)** | Dual-Profile Zero-Trust Ingress hosting architecture (Lean VPS + Cloudflare QUIC Tunnel vs. AWS ECS Fargate + Aurora PG 16). |
 | [adr/003-m5-recurrence-retention-privacy.md](./adr/003-m5-recurrence-retention-privacy.md) | **Ratified (`M5` / PR `#69`)** | Single-row wall-clock recurrence retention, Tier-1 crypto-shredding reconciliation, per-occurrence consent re-verification, `idempotency_key` rotation & 90-day sliding `expires_at`. |
-| [contracts/mock_reconciliation_v4_4.md](./contracts/mock_reconciliation_v4_4.md) | **Frozen (`M0-T3`)** | Resolution of all 7 Appendix A.2 errata, 8 `MockAPI_Server` / Meta `v22.0` contract deltas (`6.1`–`6.8`), and bounded 10s `pg_cron` Lease Reaper SQL. |
+| [adr/004-zero-ai-deterministic-recognition-and-meta-policy.md](./adr/004-zero-ai-deterministic-recognition-and-meta-policy.md) | **Accepted & Enforced in CI** | Complete removal of external NLU/AI (`0% AI`), English-only deterministic message recognition + default-on slash commands + 3-step Guided Wizard, Zero-AI CI guardrail, Meta 2026 "AI Providers" compliance & M6/M7 contingency triggers. |
+| [contracts/mock_reconciliation_v4_4.md](./contracts/mock_reconciliation_v4_4.md) | **Frozen (`M0-T3`)** | Resolution of all 7 Appendix A.2 errata, 8 `MockAPI_Server` / Meta `v22.0` contract deltas (`6.1`–`6.8`; Delta `6.6` retired via `ADR-004`), and bounded 10s `pg_cron` Lease Reaper SQL. |
 
 ### 2.3 Operational, FinOps & Manual Ops Runbooks (`M4` / `EPIC-06`)
 | Runbook | Alert Trigger / SLO | Severity | Remediation Scope |

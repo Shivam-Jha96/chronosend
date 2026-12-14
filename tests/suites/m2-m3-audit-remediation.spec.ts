@@ -145,7 +145,6 @@ describe('M0–M3 Audit Remediation Regression Suite (#42, #43, #44, #45, #2)', 
             adapter,
             appDek,
             kmsEnvelope,
-            nluEndpointUrl: 'http://nlu.local/parse',
             wabaPhoneE164: '+14155550000',
             blindIndexPepper: PEPPER,
           },
@@ -266,7 +265,6 @@ describe('M0–M3 Audit Remediation Regression Suite (#42, #43, #44, #45, #2)', 
         adapter,
         appDek,
         kmsEnvelope,
-        nluEndpointUrl: 'http://nlu.local/parse',
         wabaPhoneE164: '+14155550000',
         blindIndexPepper: PEPPER,
       };
@@ -320,27 +318,14 @@ describe('M0–M3 Audit Remediation Regression Suite (#42, #43, #44, #45, #2)', 
         id: 'sched-stop-msg',
       } as db.ScheduledMessageRow);
 
-      const fetchImpl = vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          intent: 'SCHEDULE_MESSAGE',
-          recipient_name: 'Bob',
-          recipient_e164: '+14155550199',
-          scheduled_at_iso: new Date(Date.now() + 3600_000).toISOString(),
-          message_body: 'Stop by the store at 5pm',
-        }),
-      });
-
       await routeInboundWhatsAppMessage(
         {
           pool: mockPool,
           adapter,
           appDek,
           kmsEnvelope,
-          nluEndpointUrl: 'http://nlu.local/parse',
           wabaPhoneE164: '+14155550000',
           blindIndexPepper: PEPPER,
-          fetchImpl: fetchImpl as any,
         },
         {
           id: 'm-natural-stop',
@@ -348,6 +333,31 @@ describe('M0–M3 Audit Remediation Regression Suite (#42, #43, #44, #45, #2)', 
           type: 'text',
           timestamp: '1700000002',
           text: { body: 'Stop by the store at 5pm' },
+        },
+      );
+
+      expect(db.listActiveSendersForRecipient).not.toHaveBeenCalled();
+      expect(db.executeTier1PerSenderOptOutTx).not.toHaveBeenCalled();
+      expect(db.createScheduledMessage).not.toHaveBeenCalled();
+
+      // And a valid schedule containing the word "stop" in its body creates cleanly without triggering opt-out
+      await routeInboundWhatsAppMessage(
+        {
+          pool: mockPool,
+          adapter,
+          appDek,
+          kmsEnvelope,
+          wabaPhoneE164: '+14155550000',
+          blindIndexPepper: PEPPER,
+        },
+        {
+          id: 'm-schedule-with-stop',
+          from: '14155550100',
+          type: 'text',
+          timestamp: '1700000003',
+          text: {
+            body: 'Remind Bob (+14155550199) in 30 minutes: Stop by the store at 5pm',
+          },
         },
       );
 
@@ -400,7 +410,6 @@ describe('M0–M3 Audit Remediation Regression Suite (#42, #43, #44, #45, #2)', 
           adapter,
           appDek,
           kmsEnvelope,
-          nluEndpointUrl: 'http://nlu.local/parse',
           wabaPhoneE164: '+14155550000',
           blindIndexPepper: PEPPER,
         },
@@ -430,7 +439,6 @@ describe('M0–M3 Audit Remediation Regression Suite (#42, #43, #44, #45, #2)', 
           adapter,
           appDek,
           kmsEnvelope,
-          nluEndpointUrl: 'http://nlu.local/parse',
           wabaPhoneE164: '+14155550000',
           blindIndexPepper: PEPPER,
         },
@@ -487,7 +495,6 @@ describe('M0–M3 Audit Remediation Regression Suite (#42, #43, #44, #45, #2)', 
           adapter,
           appDek,
           kmsEnvelope,
-          nluEndpointUrl: 'http://nlu.local/parse',
           wabaPhoneE164: '+14155550000',
           blindIndexPepper: PEPPER,
         },
@@ -545,7 +552,6 @@ describe('M0–M3 Audit Remediation Regression Suite (#42, #43, #44, #45, #2)', 
         adapter,
         appDek,
         kmsEnvelope,
-        nluEndpointUrl: 'http://nlu.local/parse',
         wabaPhoneE164: '+14155550000',
         blindIndexPepper: PEPPER,
       };

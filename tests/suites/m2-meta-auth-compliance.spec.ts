@@ -124,7 +124,6 @@ describe('M2/M3 API Gateway: Meta Auth, Compliance, NLU Creation & Router', () =
             adapter,
             appDek,
             kmsEnvelope,
-            nluEndpointUrl: 'http://nlu.local/parse',
             wabaPhoneE164: '+14155550000',
           },
         },
@@ -167,7 +166,6 @@ describe('M2/M3 API Gateway: Meta Auth, Compliance, NLU Creation & Router', () =
             adapter,
             appDek,
             kmsEnvelope,
-            nluEndpointUrl: 'http://nlu.local/parse',
             wabaPhoneE164: '+14155550000',
           },
         },
@@ -439,18 +437,7 @@ describe('M2/M3 API Gateway: Meta Auth, Compliance, NLU Creation & Router', () =
         adapter,
         appDek,
         kmsEnvelope,
-        nluEndpointUrl: 'http://nlu.local/parse',
         wabaPhoneE164: '+14155550000',
-        fetchImpl: vi.fn().mockResolvedValue({
-          ok: true,
-          json: async () => ({
-            intent: 'SCHEDULE_MESSAGE',
-            recipient_name: 'Bob',
-            recipient_e164: '+14155550199',
-            scheduled_at_iso: new Date(Date.now() + 5 * 60_000).toISOString(),
-            message_body: 'Happy Birthday!',
-          }),
-        }) as unknown as typeof fetch,
       };
 
       await routeInboundWhatsAppMessage(routerDeps, {
@@ -483,7 +470,7 @@ describe('M2/M3 API Gateway: Meta Auth, Compliance, NLU Creation & Router', () =
         from: '14155550100',
         type: 'text',
         timestamp: '1700000002',
-        text: { body: 'Remind Bob Happy Birthday in 5 minutes' },
+        text: { body: 'Remind Bob (+14155550199) in 5 minutes: Happy Birthday!' },
       });
       expect(createSpy).toHaveBeenCalledWith(
         mockPool,

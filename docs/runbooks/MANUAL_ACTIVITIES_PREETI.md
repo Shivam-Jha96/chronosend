@@ -45,8 +45,12 @@
    - Upload legal business registration documents, business address proof, and complete domain DNS TXT verification in Meta Business Suite.
    - Submit the official **Chronosend** WABA Display Name per Meta WhatsApp Commerce Policy.
    - Request phone number tier upgrade (`250/1k -> 10k messages/day`).
-2. **Coordinate Sign-Off on `#34`:**
-   - Confirm ratification of `docs/adr/002-dual-profile-hosting.md` (Lean VPS Cloudflare QUIC Tunnel default vs Enterprise AWS Terraform failover).
+2. **Meta 2026 "AI Providers" Policy Positioning Checklist (`ADR-004` — Mandatory):**
+   - Describe ChronoSend strictly as a **100% Deterministic B2C Scheduled Reminder & Operational Messaging Utility** (English command parser + interactive guided buttons + consent-gated `UTILITY` fallback).
+   - **NEVER** use phrases like *"AI WhatsApp Assistant"*, *"Personal AI Agent"*, *"LLM Bot"*, or *"Generative AI Scheduler"* in Business Manager, App Review, or WABA profile copy — ChronoSend runs with **zero AI / zero external NLU** (enforced by CI in `scripts/check-v12-guardrails.mjs`).
+   - Confirm no external AI/LLM API keys or prompt-training endpoints exist in staging/prod environment configs.
+3. **Coordinate Sign-Off on `#34`:**
+   - Confirm ratification of `docs/adr/002-dual-profile-hosting.md` (Lean VPS Cloudflare QUIC Tunnel default vs Enterprise AWS Terraform failover) and `docs/adr/004-zero-ai-deterministic-recognition-and-meta-policy.md`.
 
 ---
 
@@ -93,6 +97,7 @@
    - `hybrid_dispatch_card_v1` — 2 body params (`{{1}}` recipient, `{{2}}` time) + **single trailing URL button** `https://wa.me/{{1}}` + quick reply (`I Sent It`)
    - `hybrid_escalation_v1` — 2 body params (`{{1}}` recipient, `{{2}}` time) + **single trailing URL button** `https://wa.me/{{1}}` + 2 quick replies (`Send via Bot Now`, `Already Sent`)
    - `scheduled_relay_v1` — 3 body params (`{{1}}` `Name (Masked Phone)`, `{{2}}` plaintext <= 500 chars, `{{3}}` sender first name) + quick reply (`STOP / Opt-Out`)
+     - **Anti-Promotional `UTILITY` Review Note (`ADR-004`):** Provide operational, non-promotional sample values in Meta Template Manager (e.g., `{{1}}`: `Alice Sharma (+91-98XXX-12345)`, `{{2}}`: `Reminder: Dental appointment tomorrow at 10:00 AM`, `{{3}}`: `Alice`) so Meta classifies the template cleanly as `UTILITY` (`~$0.015/msg`) instead of `MARKETING`.
    - `scheduled_cancelled_v1` — 2 body params (`{{1}}` recipient, `{{2}}` scheduled time)
 3. **Register & Verify Live Webhook:**
    - In Meta App Dashboard -> WhatsApp -> Configuration, set callback URL to `https://<staging-domain>/webhooks/whatsapp` and enter `META_VERIFY_TOKEN`.
@@ -127,9 +132,9 @@
 
 ## 6. S9 Hypercare & Phase-2 Feature Flag Activation (`#48`, `#4`)
 
-Phase-2 power-user slash commands (`/list`, `/schedule --repeat`, `/edit`, `/cancel`, `/timezone` — implemented in `#48`, PR `#65`) and wall-clock recurrence (`#4`, PR `#69`) are **disabled by default** via `ENABLE_PHASE2_SLASH_COMMANDS=false` and `ENABLE_PHASE2_RECURRENCE=false` so Phase-1 MVP production behavior is strictly isolated.
+Per `ADR-004`, deterministic English slash commands (`/list`, `/schedule`, `/edit`, `/cancel`, `/timezone`, `/help`) are **enabled by default in Phase 1** (`ENABLE_PHASE2_SLASH_COMMANDS=true`) as part of the Zero-AI deterministic architecture, while wall-clock recurrence (`#4`, PR `#69`) remains **disabled by default** via `ENABLE_PHASE2_RECURRENCE=false`.
 
-Before enabling in production:
+Before enabling wall-clock recurrence in production:
 1. Complete the **14-day S9 Hypercare stability window** after M4 GA.
 2. Confirm operational readiness against the ratified **M5 Recurrence Retention & Meta Privacy ADR** (`docs/adr/003-m5-recurrence-retention-privacy.md`) and apply migrations `003`–`005`.
-3. Flip `ENABLE_PHASE2_SLASH_COMMANDS=true` and `ENABLE_PHASE2_RECURRENCE=true` in staging -> validate `/list`, `/schedule --repeat`, `/edit`, `/cancel`, `/timezone`, recurring advance, and omnichannel portal flows end-to-end -> enable in production.
+3. Flip `ENABLE_PHASE2_RECURRENCE=true` in staging -> validate `/schedule --repeat`, recurring advance, and omnichannel portal flows end-to-end -> enable in production.
