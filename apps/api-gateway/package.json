@@ -27,7 +27,7 @@
     "@chronosend/temporal": "*",
     "@chronosend/types": "*",
     "@fastify/rate-limit": "^11.3.0",
-    "fastify": "^5.12.9",
+    "fastify": "^5.12.10",
     "fastify-raw-body": "^6.0.3",
     "prom-client": "^15.1.3"
   },
